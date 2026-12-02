@@ -1,15 +1,33 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators, FormArray } from '@angular/forms';
-import { CatalogService } from '../../core/services/catalog.service';
-import { Category, ProductCreateRequest, ProductDetail, ProductUpdateRequest } from '../../core/models/catalog.models';
-import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
+import { Component, OnInit, inject, signal } from "@angular/core";
+import { ActivatedRoute, Router, RouterLink } from "@angular/router";
+import { CommonModule } from "@angular/common";
+import {
+  FormsModule,
+  ReactiveFormsModule,
+  FormBuilder,
+  FormGroup,
+  Validators,
+  FormArray,
+} from "@angular/forms";
+import { CatalogService } from "../../core/services/catalog.service";
+import {
+  Category,
+  ProductCreateRequest,
+  ProductDetail,
+  ProductUpdateRequest,
+} from "../../core/models/catalog.models";
+import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
 
 @Component({
-  selector: 'app-store-admin-product-form',
+  selector: "app-store-admin-product-form",
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule, ReactiveFormsModule, MediaUrlPipe],
+  imports: [
+    RouterLink,
+    CommonModule,
+    FormsModule,
+    ReactiveFormsModule,
+    MediaUrlPipe,
+  ],
   template: `
     <div class="form-page-container">
       <div class="page-header">
@@ -17,12 +35,20 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
           <a [routerLink]="['/admin', storeSlug, 'products']" class="back-link">
             ← Back to Products
           </a>
-          <h1 class="page-title">{{ isEditMode() ? 'Edit Product' : 'Create New Product' }}</h1>
-          <p class="page-subtitle">Configure catalogue details, pricing, variants, and media for {{ storeSlug }}.</p>
+          <h1 class="page-title">
+            {{ isEditMode() ? "Edit Product" : "Create New Product" }}
+          </h1>
+          <p class="page-subtitle">
+            Configure catalogue details, pricing, variants, and media for
+            {{ storeSlug }}.
+          </p>
         </div>
 
         <div class="header-actions">
-          <a [routerLink]="['/admin', storeSlug, 'products']" class="btn btn-secondary">
+          <a
+            [routerLink]="['/admin', storeSlug, 'products']"
+            class="btn btn-secondary"
+          >
             Cancel
           </a>
           <button
@@ -31,7 +57,13 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             (click)="onSubmit()"
             [disabled]="isSubmitting() || form.invalid"
           >
-            {{ isSubmitting() ? 'Saving...' : (isEditMode() ? 'Update Product' : 'Create Product') }}
+            {{
+              isSubmitting()
+                ? "Saving..."
+                : isEditMode()
+                  ? "Update Product"
+                  : "Create Product"
+            }}
           </button>
         </div>
       </div>
@@ -59,7 +91,7 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                 placeholder="e.g. Apex Velocity Runner"
                 (input)="onNameChange()"
               />
-              @if (form.get('name')?.touched && form.get('name')?.invalid) {
+              @if (form.get("name")?.touched && form.get("name")?.invalid) {
                 <span class="field-error">Product name is required.</span>
               }
             </div>
@@ -76,8 +108,10 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                   placeholder="apex-velocity-runner"
                 />
               </div>
-              @if (form.get('slug')?.touched && form.get('slug')?.invalid) {
-                <span class="field-error">Slug must be lowercase alphanumeric and hyphens.</span>
+              @if (form.get("slug")?.touched && form.get("slug")?.invalid) {
+                <span class="field-error"
+                  >Slug must be lowercase alphanumeric and hyphens.</span
+                >
               }
             </div>
 
@@ -98,9 +132,15 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             <div class="card-header-flex">
               <div>
                 <h2 class="card-title">Product Variants</h2>
-                <p class="card-subtitle">Define sizes, colors, and specific inventory quantities.</p>
+                <p class="card-subtitle">
+                  Define sizes, colors, and specific inventory quantities.
+                </p>
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" (click)="addVariantRow()">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                (click)="addVariantRow()"
+              >
                 + Add Variant
               </button>
             </div>
@@ -117,7 +157,11 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                   </tr>
                 </thead>
                 <tbody formArrayName="variants">
-                  @for (vGroup of variantsArray.controls; track $index; let i = $index) {
+                  @for (
+                    vGroup of variantsArray.controls;
+                    track $index;
+                    let i = $index
+                  ) {
                     <tr [formGroupName]="i">
                       <td>
                         <input
@@ -174,7 +218,9 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
           <!-- Card 3: Images & Media -->
           <div class="card form-card">
             <h2 class="card-title">Media & Images</h2>
-            <p class="card-subtitle">Upload product images or enter image URLs.</p>
+            <p class="card-subtitle">
+              Upload product images or enter image URLs.
+            </p>
 
             <div class="upload-dropzone">
               <input
@@ -198,7 +244,7 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
               <input
                 type="text"
                 [(ngModel)]="manualImageUrl"
-                [ngModelOptions]="{standalone: true}"
+                [ngModelOptions]="{ standalone: true }"
                 placeholder="Or paste an image URL (e.g. Unsplash URL)..."
                 class="form-control form-control-sm"
               />
@@ -263,7 +309,11 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
             <div class="form-group">
               <label class="form-label" for="category">Category</label>
-              <select id="category" class="form-control" formControlName="categoryId">
+              <select
+                id="category"
+                class="form-control"
+                formControlName="categoryId"
+              >
                 <option [ngValue]="null">No category</option>
                 @for (c of categories(); track c.id) {
                   <option [value]="c.id">{{ c.name }}</option>
@@ -279,7 +329,7 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             <div class="form-group">
               <label class="form-label" for="basePrice">Base Price *</label>
               <div class="price-input-wrapper">
-                <span class="currency-prefix">\$</span>
+                <span class="currency-prefix">$</span>
                 <input
                   id="basePrice"
                   type="number"
@@ -289,15 +339,21 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                   placeholder="0.00"
                 />
               </div>
-              @if (form.get('basePrice')?.touched && form.get('basePrice')?.invalid) {
-                <span class="field-error">Base price is required and must be &ge; 0.</span>
+              @if (
+                form.get("basePrice")?.touched && form.get("basePrice")?.invalid
+              ) {
+                <span class="field-error"
+                  >Base price is required and must be &ge; 0.</span
+                >
               }
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="compareAtPrice">Compare-At Price</label>
+              <label class="form-label" for="compareAtPrice"
+                >Compare-At Price</label
+              >
               <div class="price-input-wrapper">
-                <span class="currency-prefix">\$</span>
+                <span class="currency-prefix">$</span>
                 <input
                   id="compareAtPrice"
                   type="number"
@@ -307,7 +363,9 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                   placeholder="0.00"
                 />
               </div>
-              <span class="field-hint">Original price for showing discount strikes.</span>
+              <span class="field-hint"
+                >Original price for showing discount strikes.</span
+              >
             </div>
 
             <div class="form-group">
@@ -325,273 +383,279 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       </form>
     </div>
   `,
-  styles: [`
-    .form-page-container {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding-bottom: 3rem;
-    }
-    .page-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      margin-bottom: 2rem;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-    .back-link {
-      font-size: 0.8125rem;
-      color: #64748b;
-      text-decoration: none;
-      display: inline-block;
-      margin-bottom: 0.5rem;
-      font-weight: 500;
-    }
-    .back-link:hover {
-      color: #0f172a;
-    }
-    .page-title {
-      font-size: 1.75rem;
-      font-weight: 800;
-      color: #0f172a;
-      letter-spacing: -0.025em;
-      margin-bottom: 0.25rem;
-    }
-    .page-subtitle {
-      font-size: 0.875rem;
-      color: #64748b;
-    }
-    .header-actions {
-      display: flex;
-      gap: 0.75rem;
-    }
-
-    .alert-error {
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      color: #b91c1c;
-      padding: 0.875rem 1rem;
-      border-radius: 0.5rem;
-      margin-bottom: 1.5rem;
-      font-size: 0.875rem;
-    }
-
-    .form-layout {
-      display: grid;
-      grid-template-columns: 2fr 1fr;
-      gap: 1.5rem;
-      align-items: start;
-    }
-    @media (max-width: 860px) {
-      .form-layout {
-        grid-template-columns: 1fr;
+  styles: [
+    `
+      .form-page-container {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding-bottom: 3rem;
       }
-    }
+      .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-bottom: 2rem;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      .back-link {
+        font-size: 0.8125rem;
+        color: #64748b;
+        text-decoration: none;
+        display: inline-block;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+      }
+      .back-link:hover {
+        color: #0f172a;
+      }
+      .page-title {
+        font-size: 1.75rem;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.025em;
+        margin-bottom: 0.25rem;
+      }
+      .page-subtitle {
+        font-size: 0.875rem;
+        color: #64748b;
+      }
+      .header-actions {
+        display: flex;
+        gap: 0.75rem;
+      }
 
-    .main-column, .side-column {
-      display: flex;
-      flex-direction: column;
-      gap: 1.5rem;
-    }
+      .alert-error {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        padding: 0.875rem 1rem;
+        border-radius: 0.5rem;
+        margin-bottom: 1.5rem;
+        font-size: 0.875rem;
+      }
 
-    .form-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 0.75rem;
-      padding: 1.5rem;
-    }
-    .card-title {
-      font-size: 1.125rem;
-      font-weight: 700;
-      color: #0f172a;
-      margin-bottom: 0.25rem;
-    }
-    .card-subtitle {
-      font-size: 0.8125rem;
-      color: #64748b;
-      margin-bottom: 1.25rem;
-    }
-    .card-header-flex {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1rem;
-    }
+      .form-layout {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 1.5rem;
+        align-items: start;
+      }
+      @media (max-width: 860px) {
+        .form-layout {
+          grid-template-columns: 1fr;
+        }
+      }
 
-    .form-group {
-      margin-bottom: 1.25rem;
-    }
-    .form-group:last-child {
-      margin-bottom: 0;
-    }
-    .form-label {
-      display: block;
-      font-size: 0.8125rem;
-      font-weight: 600;
-      color: #334155;
-      margin-bottom: 0.35rem;
-    }
-    .field-hint {
-      display: block;
-      font-size: 0.75rem;
-      color: #94a3b8;
-      margin-top: 0.25rem;
-    }
-    .field-error {
-      display: block;
-      font-size: 0.75rem;
-      color: #dc2626;
-      margin-top: 0.25rem;
-    }
+      .main-column,
+      .side-column {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
 
-    .slug-input-wrapper, .price-input-wrapper {
-      display: flex;
-      align-items: center;
-    }
-    .slug-prefix, .currency-prefix {
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-right: none;
-      padding: 0.5rem 0.75rem;
-      font-size: 0.875rem;
-      color: #64748b;
-      border-radius: 0.375rem 0 0 0.375rem;
-    }
-    .slug-control, .price-control {
-      border-radius: 0 0.375rem 0.375rem 0;
-    }
+      .form-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem;
+        padding: 1.5rem;
+      }
+      .card-title {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin-bottom: 0.25rem;
+      }
+      .card-subtitle {
+        font-size: 0.8125rem;
+        color: #64748b;
+        margin-bottom: 1.25rem;
+      }
+      .card-header-flex {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+      }
 
-    .variants-table-wrapper {
-      overflow-x: auto;
-    }
-    .variants-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.8125rem;
-    }
-    .variants-table th {
-      text-align: left;
-      padding: 0.5rem;
-      color: #475569;
-      font-weight: 600;
-      border-bottom: 1px solid #e2e8f0;
-    }
-    .variants-table td {
-      padding: 0.5rem;
-      vertical-align: middle;
-    }
-    .form-control-sm {
-      padding: 0.35rem 0.5rem;
-      font-size: 0.8125rem;
-    }
+      .form-group {
+        margin-bottom: 1.25rem;
+      }
+      .form-group:last-child {
+        margin-bottom: 0;
+      }
+      .form-label {
+        display: block;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 0.35rem;
+      }
+      .field-hint {
+        display: block;
+        font-size: 0.75rem;
+        color: #94a3b8;
+        margin-top: 0.25rem;
+      }
+      .field-error {
+        display: block;
+        font-size: 0.75rem;
+        color: #dc2626;
+        margin-top: 0.25rem;
+      }
 
-    .upload-dropzone {
-      border: 2px dashed #cbd5e1;
-      border-radius: 0.5rem;
-      padding: 1.5rem;
-      text-align: center;
-      background: #f8fafc;
-      margin-bottom: 1rem;
-      cursor: pointer;
-      transition: border-color 0.15s;
-    }
-    .upload-dropzone:hover {
-      border-color: #3b82f6;
-    }
-    .file-input-hidden {
-      display: none;
-    }
-    .dropzone-label {
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.35rem;
-    }
-    .upload-icon {
-      font-size: 1.75rem;
-    }
-    .upload-prompt {
-      font-size: 0.875rem;
-      color: #334155;
-    }
-    .upload-hint {
-      font-size: 0.75rem;
-      color: #94a3b8;
-    }
+      .slug-input-wrapper,
+      .price-input-wrapper {
+        display: flex;
+        align-items: center;
+      }
+      .slug-prefix,
+      .currency-prefix {
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        border-right: none;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        color: #64748b;
+        border-radius: 0.375rem 0 0 0.375rem;
+      }
+      .slug-control,
+      .price-control {
+        border-radius: 0 0.375rem 0.375rem 0;
+      }
 
-    .url-image-adder {
-      display: flex;
-      gap: 0.5rem;
-      margin-bottom: 1.25rem;
-    }
+      .variants-table-wrapper {
+        overflow-x: auto;
+      }
+      .variants-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8125rem;
+      }
+      .variants-table th {
+        text-align: left;
+        padding: 0.5rem;
+        color: #475569;
+        font-weight: 600;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      .variants-table td {
+        padding: 0.5rem;
+        vertical-align: middle;
+      }
+      .form-control-sm {
+        padding: 0.35rem 0.5rem;
+        font-size: 0.8125rem;
+      }
 
-    .image-previews-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-      gap: 0.75rem;
-    }
-    .preview-tile {
-      position: relative;
-      aspect-ratio: 1;
-      border-radius: 0.375rem;
-      border: 1px solid #e2e8f0;
-      overflow: hidden;
-      background: #f1f5f9;
-    }
-    .preview-tile img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .preview-tile.is-primary {
-      border: 2px solid #3b82f6;
-    }
-    .remove-img-btn {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 18px;
-      height: 18px;
-      background: rgba(0, 0, 0, 0.6);
-      color: #ffffff;
-      border: none;
-      border-radius: 50%;
-      cursor: pointer;
-      font-size: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .primary-badge {
-      position: absolute;
-      bottom: 2px;
-      left: 2px;
-      background: #3b82f6;
-      color: #ffffff;
-      font-size: 8px;
-      font-weight: 700;
-      padding: 1px 3px;
-      border-radius: 2px;
-      text-transform: uppercase;
-    }
+      .upload-dropzone {
+        border: 2px dashed #cbd5e1;
+        border-radius: 0.5rem;
+        padding: 1.5rem;
+        text-align: center;
+        background: #f8fafc;
+        margin-bottom: 1rem;
+        cursor: pointer;
+        transition: border-color 0.15s;
+      }
+      .upload-dropzone:hover {
+        border-color: #3b82f6;
+      }
+      .file-input-hidden {
+        display: none;
+      }
+      .dropzone-label {
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.35rem;
+      }
+      .upload-icon {
+        font-size: 1.75rem;
+      }
+      .upload-prompt {
+        font-size: 0.875rem;
+        color: #334155;
+      }
+      .upload-hint {
+        font-size: 0.75rem;
+        color: #94a3b8;
+      }
 
-    .checkbox-group {
-      margin-bottom: 1rem;
-    }
-    .switch-label {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      font-size: 0.875rem;
-      cursor: pointer;
-      user-select: none;
-    }
-    .switch-label input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-    }
-  `]
+      .url-image-adder {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1.25rem;
+      }
+
+      .image-previews-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+        gap: 0.75rem;
+      }
+      .preview-tile {
+        position: relative;
+        aspect-ratio: 1;
+        border-radius: 0.375rem;
+        border: 1px solid #e2e8f0;
+        overflow: hidden;
+        background: #f1f5f9;
+      }
+      .preview-tile img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .preview-tile.is-primary {
+        border: 2px solid #3b82f6;
+      }
+      .remove-img-btn {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        width: 18px;
+        height: 18px;
+        background: rgba(0, 0, 0, 0.6);
+        color: #ffffff;
+        border: none;
+        border-radius: 50%;
+        cursor: pointer;
+        font-size: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .primary-badge {
+        position: absolute;
+        bottom: 2px;
+        left: 2px;
+        background: #3b82f6;
+        color: #ffffff;
+        font-size: 8px;
+        font-weight: 700;
+        padding: 1px 3px;
+        border-radius: 2px;
+        text-transform: uppercase;
+      }
+
+      .checkbox-group {
+        margin-bottom: 1rem;
+      }
+      .switch-label {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        font-size: 0.875rem;
+        cursor: pointer;
+        user-select: none;
+      }
+      .switch-label input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+      }
+    `,
+  ],
 })
 export class StoreAdminProductFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -599,7 +663,7 @@ export class StoreAdminProductFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly catalogService = inject(CatalogService);
 
-  storeSlug = '';
+  storeSlug = "";
   productId: string | null = null;
   readonly isEditMode = signal<boolean>(false);
   readonly isSubmitting = signal<boolean>(false);
@@ -607,15 +671,15 @@ export class StoreAdminProductFormComponent implements OnInit {
   readonly categories = signal<Category[]>([]);
   readonly imageUrls = signal<string[]>([]);
 
-  manualImageUrl = '';
+  manualImageUrl = "";
 
   form: FormGroup = this.fb.group({
-    name: ['', [Validators.required, Validators.minLength(2)]],
-    slug: ['', [Validators.required, Validators.pattern(/^[a-z0-9-]+$/)]],
-    description: [''],
+    name: ["", [Validators.required, Validators.minLength(2)]],
+    slug: ["", [Validators.required, Validators.pattern(/^[a-z0-9-]+$/)]],
+    description: [""],
     basePrice: [0, [Validators.required, Validators.min(0)]],
     compareAtPrice: [null],
-    currency: ['USD'],
+    currency: ["USD"],
     categoryId: [null],
     isActive: [true],
     isFeatured: [false],
@@ -623,16 +687,16 @@ export class StoreAdminProductFormComponent implements OnInit {
   });
 
   get variantsArray(): FormArray {
-    return this.form.get('variants') as FormArray;
+    return this.form.get("variants") as FormArray;
   }
 
   ngOnInit(): void {
     this.storeSlug =
-      this.route.snapshot.paramMap.get('storeSlug') ||
-      this.route.parent?.snapshot.paramMap.get('storeSlug') ||
-      'apex-athletics';
+      this.route.snapshot.paramMap.get("storeSlug") ||
+      this.route.parent?.snapshot.paramMap.get("storeSlug") ||
+      "apex-athletics";
 
-    this.productId = this.route.snapshot.paramMap.get('id');
+    this.productId = this.route.snapshot.paramMap.get("id");
     this.isEditMode.set(!!this.productId);
 
     this.loadCategories();
@@ -640,15 +704,15 @@ export class StoreAdminProductFormComponent implements OnInit {
     if (this.productId) {
       this.loadExistingProduct(this.productId);
     } else {
-      // Default: 1 default variant row
-      this.addVariantRow('DEFAULT', 'Standard', 0);
+      // Default: 1 unique default variant row
+      this.addVariantRow(this.generateDefaultSku(), "Standard", 0);
     }
   }
 
   loadCategories(): void {
     this.catalogService.adminGetCategories(this.storeSlug).subscribe({
       next: (cats) => this.categories.set(cats),
-      error: (err) => console.error('Failed to load categories', err),
+      error: (err) => console.error("Failed to load categories", err),
     });
   }
 
@@ -670,7 +734,9 @@ export class StoreAdminProductFormComponent implements OnInit {
         if (product.images && product.images.length > 0) {
           this.imageUrls.set(product.images.map((img) => img.url));
         } else if (product.thumbnailUrl || product.thumbnail_url) {
-          this.imageUrls.set([product.thumbnailUrl || product.thumbnail_url || '']);
+          this.imageUrls.set([
+            product.thumbnailUrl || product.thumbnail_url || "",
+          ]);
         }
 
         this.variantsArray.clear();
@@ -680,20 +746,32 @@ export class StoreAdminProductFormComponent implements OnInit {
               v.sku,
               v.name,
               v.inventoryQuantity ?? v.inventory_quantity ?? 0,
-              v.price
+              v.price,
             );
           }
         } else {
-          this.addVariantRow('DEFAULT', 'Standard', 0);
+          this.addVariantRow(this.generateDefaultSku(), "Standard", 0);
         }
       },
       error: (err) => {
-        this.errorMessage.set('Could not load existing product: ' + (err.error?.detail || err.message));
+        this.errorMessage.set(
+          "Could not load existing product: " +
+            (err.error?.detail || err.message),
+        );
       },
     });
   }
 
-  addVariantRow(sku = '', name = '', qty = 0, price: number | null = null): void {
+  generateDefaultSku(): string {
+    return "SKU-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+  }
+
+  addVariantRow(
+    sku = "",
+    name = "",
+    qty = 0,
+    price: number | null = null,
+  ): void {
     const group = this.fb.group({
       sku: [sku, Validators.required],
       name: [name, Validators.required],
@@ -711,12 +789,12 @@ export class StoreAdminProductFormComponent implements OnInit {
 
   onNameChange(): void {
     if (!this.isEditMode()) {
-      const name = this.form.get('name')?.value || '';
+      const name = this.form.get("name")?.value || "";
       const slug = name
         .toLowerCase()
         .trim()
-        .replace(/[^a-z0-9\s-]/g, '')
-        .replace(/\s+/g, '-');
+        .replace(/[^a-z0-9\s-]/g, "")
+        .replace(/\s+/g, "-");
       this.form.patchValue({ slug });
     }
   }
@@ -730,7 +808,7 @@ export class StoreAdminProductFormComponent implements OnInit {
         this.imageUrls.update((imgs) => [...imgs, res.url]);
       },
       error: (err) => {
-        alert('File upload failed: ' + (err.error?.detail || err.message));
+        alert("File upload failed: " + (err.error?.detail || err.message));
       },
     });
   }
@@ -738,7 +816,7 @@ export class StoreAdminProductFormComponent implements OnInit {
   addManualImage(): void {
     if (this.manualImageUrl.trim()) {
       this.imageUrls.update((imgs) => [...imgs, this.manualImageUrl.trim()]);
-      this.manualImageUrl = '';
+      this.manualImageUrl = "";
     }
   }
 
@@ -770,15 +848,19 @@ export class StoreAdminProductFormComponent implements OnInit {
         isFeatured: fv.isFeatured,
       };
 
-      this.catalogService.adminUpdateProduct(this.storeSlug, this.productId, updateData).subscribe({
-        next: () => {
-          this.router.navigate(['/admin', this.storeSlug, 'products']);
-        },
-        error: (err) => {
-          this.errorMessage.set('Update failed: ' + (err.error?.detail || err.message));
-          this.isSubmitting.set(false);
-        },
-      });
+      this.catalogService
+        .adminUpdateProduct(this.storeSlug, this.productId, updateData)
+        .subscribe({
+          next: () => {
+            this.router.navigate(["/admin", this.storeSlug, "products"]);
+          },
+          error: (err) => {
+            this.errorMessage.set(
+              "Update failed: " + (err.error?.detail || err.message),
+            );
+            this.isSubmitting.set(false);
+          },
+        });
     } else {
       const createData: ProductCreateRequest = {
         name: fv.name,
@@ -803,15 +885,19 @@ export class StoreAdminProductFormComponent implements OnInit {
         })),
       };
 
-      this.catalogService.adminCreateProduct(this.storeSlug, createData).subscribe({
-        next: () => {
-          this.router.navigate(['/admin', this.storeSlug, 'products']);
-        },
-        error: (err) => {
-          this.errorMessage.set('Create failed: ' + (err.error?.detail || err.message));
-          this.isSubmitting.set(false);
-        },
-      });
+      this.catalogService
+        .adminCreateProduct(this.storeSlug, createData)
+        .subscribe({
+          next: () => {
+            this.router.navigate(["/admin", this.storeSlug, "products"]);
+          },
+          error: (err) => {
+            this.errorMessage.set(
+              "Create failed: " + (err.error?.detail || err.message),
+            );
+            this.isSubmitting.set(false);
+          },
+        });
     }
   }
 }

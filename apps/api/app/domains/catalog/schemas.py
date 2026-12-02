@@ -51,6 +51,7 @@ class ProductVariantBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     price: Optional[Decimal] = None
     inventory_quantity: int = Field(0, alias="inventoryQuantity")
+    low_stock_threshold: int = Field(5, ge=0, alias="lowStockThreshold")
     is_active: bool = Field(True, alias="isActive")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
@@ -65,6 +66,7 @@ class ProductVariantUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     price: Optional[Decimal] = None
     inventory_quantity: Optional[int] = Field(None, alias="inventoryQuantity")
+    low_stock_threshold: Optional[int] = Field(None, ge=0, alias="lowStockThreshold")
     is_active: Optional[bool] = Field(None, alias="isActive")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)

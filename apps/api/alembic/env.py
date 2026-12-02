@@ -12,6 +12,9 @@ from app.domains.tenants.models import Tenant  # noqa
 from app.domains.auth.models import User, Membership, RefreshToken, AuditLog  # noqa
 from app.domains.jobs.models import BackgroundJob  # noqa
 from app.domains.catalog.models import Category, Product, ProductVariant, ProductImage  # noqa
+from app.domains.cart.models import Cart, CartItem  # noqa
+from app.domains.orders.models import Order, OrderItem  # noqa
+from app.domains.inventory.models import InventoryMovement  # noqa
 
 config = context.config
 settings = get_settings()

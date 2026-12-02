@@ -27,9 +27,14 @@ import { CommonModule } from '@angular/common';
           <a [routerLink]="['/admin', storeSlug, 'categories']" routerLinkActive="active" class="nav-item">
             📑 Categories
           </a>
+          <a [routerLink]="['/admin', storeSlug, 'inventory']" routerLinkActive="active" class="nav-item">
+            📊 Inventory
+          </a>
           <div class="nav-divider"></div>
-          <span class="nav-section-title">Sales (Next Phase)</span>
-          <a class="nav-item disabled">🛍️ Orders</a>
+          <span class="nav-section-title">Sales</span>
+          <a [routerLink]="['/admin', storeSlug, 'orders']" routerLinkActive="active" class="nav-item">
+            🛍️ Orders
+          </a>
           <a class="nav-item disabled">👥 Customers</a>
         </nav>
 

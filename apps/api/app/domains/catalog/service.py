@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from typing import List, Optional
 
@@ -268,13 +269,32 @@ class CatalogService:
 
         # Add initial variants if provided
         for v in data.variants:
+            sku_to_use = v.sku.strip()
+            existing_sku = (
+                await session.execute(
+                    select(ProductVariant.id).where(
+                        ProductVariant.tenant_id == tenant_id,
+                        ProductVariant.sku == sku_to_use,
+                    )
+                )
+            ).scalar_one_or_none()
+
+            if existing_sku:
+                if sku_to_use.upper() == "DEFAULT":
+                    sku_to_use = f"{data.slug[:16].upper()}-{secrets.token_hex(2).upper()}"
+                else:
+                    raise ConflictError(
+                        detail=f"A variant with SKU '{sku_to_use}' already exists in this store."
+                    )
+
             variant = ProductVariant(
                 tenant_id=tenant_id,
                 product_id=product.id,
-                sku=v.sku,
+                sku=sku_to_use,
                 name=v.name,
                 price=v.price or data.base_price,
                 inventory_quantity=v.inventory_quantity,
+                low_stock_threshold=v.low_stock_threshold,
                 is_active=v.is_active,
             )
             session.add(variant)

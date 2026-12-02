@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CatalogService } from '../../core/services/catalog.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
+import { CartService } from '../../core/services/cart.service';
 import { ProductDetail, ProductVariant } from '../../core/models/catalog.models';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
@@ -492,6 +493,7 @@ export class ProductDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly catalogService = inject(CatalogService);
   readonly tenantContext = inject(TenantContextService);
+  private readonly cartService = inject(CartService);
 
   readonly product = signal<ProductDetail | null>(null);
   readonly selectedVariant = signal<ProductVariant | null>(null);
@@ -579,12 +581,23 @@ export class ProductDetailComponent implements OnInit {
     const v = this.selectedVariant();
     const qty = this.quantity();
 
-    this.feedbackMessage.set(
-      `✓ Added ${qty}x "${p?.name}${v ? ' (' + v.name + ')' : ''}" to your cart!`
-    );
+    if (!v) {
+      this.feedbackMessage.set('Please select a variant before adding to cart.');
+      return;
+    }
 
-    setTimeout(() => {
-      this.feedbackMessage.set(null);
-    }, 4000);
+    this.cartService.addItem(v.id, qty).subscribe({
+      next: () => {
+        this.feedbackMessage.set(
+          `✓ Added ${qty}x "${p?.name} (${v.name})" to your cart!`
+        );
+        this.cartService.openDrawer();
+        setTimeout(() => this.feedbackMessage.set(null), 4000);
+      },
+      error: (err) => {
+        this.feedbackMessage.set(err?.error?.detail || 'Could not add item to cart.');
+        setTimeout(() => this.feedbackMessage.set(null), 4000);
+      },
+    });
   }
 }
