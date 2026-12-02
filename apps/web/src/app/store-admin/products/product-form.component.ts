@@ -4,11 +4,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators, FormArray } from '@angular/forms';
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductCreateRequest, ProductDetail, ProductUpdateRequest } from '../../core/models/catalog.models';
+import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 @Component({
   selector: 'app-store-admin-product-form',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [RouterLink, CommonModule, FormsModule, ReactiveFormsModule, MediaUrlPipe],
   template: `
     <div class="form-page-container">
       <div class="page-header">
@@ -216,7 +217,7 @@ import { Category, ProductCreateRequest, ProductDetail, ProductUpdateRequest } f
               <div class="image-previews-grid">
                 @for (imgUrl of imageUrls(); track imgUrl; let i = $index) {
                   <div class="preview-tile" [class.is-primary]="i === 0">
-                    <img [src]="imgUrl" alt="Product preview" />
+                    <img [src]="imgUrl | mediaUrl" alt="Product preview" />
                     <button
                       type="button"
                       class="remove-img-btn"

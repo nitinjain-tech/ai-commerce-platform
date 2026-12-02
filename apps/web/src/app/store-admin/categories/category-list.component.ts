@@ -4,11 +4,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, CategoryCreateRequest, CategoryUpdateRequest } from '../../core/models/catalog.models';
+import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 @Component({
   selector: 'app-store-admin-category-list',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [RouterLink, CommonModule, FormsModule, ReactiveFormsModule, MediaUrlPipe],
   template: `
     <div class="page-header">
       <div>
@@ -50,7 +51,7 @@ import { Category, CategoryCreateRequest, CategoryUpdateRequest } from '../../co
               <tr>
                 <td>
                   <img
-                    [src]="cat.imageUrl || cat.image_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&auto=format&fit=crop'"
+                    [src]="(cat.imageUrl || cat.image_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&auto=format&fit=crop') | mediaUrl"
                     [alt]="cat.name"
                     class="cat-thumb"
                   />

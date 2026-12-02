@@ -5,11 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { CatalogService } from '../../core/services/catalog.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
 import { ProductDetail, ProductVariant } from '../../core/models/catalog.models';
+import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
   template: `
     <div class="product-page-container">
       <nav class="breadcrumb">
@@ -37,7 +38,7 @@ import { ProductDetail, ProductVariant } from '../../core/models/catalog.models'
           <div class="gallery-column">
             <div class="main-image-frame">
               <img
-                [src]="activeImage() || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&auto=format&fit=crop'"
+                [src]="(activeImage() || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&auto=format&fit=crop') | mediaUrl"
                 [alt]="product()?.name"
                 class="main-image"
               />
@@ -52,7 +53,7 @@ import { ProductDetail, ProductVariant } from '../../core/models/catalog.models'
                     [class.active]="activeImage() === img.url"
                     (click)="activeImage.set(img.url)"
                   >
-                    <img [src]="img.url" [alt]="img.altText || product()?.name" />
+                    <img [src]="img.url | mediaUrl" [alt]="img.altText || product()?.name" />
                   </button>
                 }
               </div>

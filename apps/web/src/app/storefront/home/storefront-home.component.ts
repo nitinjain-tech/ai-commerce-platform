@@ -6,11 +6,12 @@ import { AuthService } from '../../core/services/auth.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
+import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 @Component({
   selector: 'app-storefront-home',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
   template: `
     <!-- Storefront Hero Banner -->
     <section class="store-hero">
@@ -18,7 +19,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
         <div class="store-meta">
           @if (tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url) {
             <img
-              [src]="tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url"
+              [src]="(tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url) | mediaUrl"
               [alt]="tenantContext.currentTenant()?.name"
               class="store-logo"
             />
@@ -127,7 +128,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
             <a [routerLink]="['/products', prod.slug]" class="product-card">
               <div class="product-img-wrapper">
                 <img
-                  [src]="prod.thumbnailUrl || prod.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop'"
+                  [src]="(prod.thumbnailUrl || prod.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop') | mediaUrl"
                   [alt]="prod.name"
                   class="product-img"
                   loading="lazy"

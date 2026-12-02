@@ -4,11 +4,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
+import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 @Component({
   selector: 'app-store-admin-product-list',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
   template: `
     <div class="page-header">
       <div>
@@ -75,7 +76,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
               <tr>
                 <td>
                   <img
-                    [src]="p.thumbnailUrl || p.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&auto=format&fit=crop'"
+                    [src]="(p.thumbnailUrl || p.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&auto=format&fit=crop') | mediaUrl"
                     [alt]="p.name"
                     class="table-thumb"
                   />
