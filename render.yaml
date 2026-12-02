@@ -15,7 +15,7 @@ services:
     region: oregon
     branch: main
     healthCheckPath: /health
-    autoDeploy: true            # deploy automatically on push to main
+    autoDeploy: true # deploy automatically on push to main
     envVars:
       - key: ENVIRONMENT
         value: production
@@ -30,7 +30,7 @@ services:
           name: commerce-db
           property: connectionString
       - key: JWT_SECRET_KEY
-        generateValue: true     # Render auto-generates a secure random value
+        generateValue: true # Render auto-generates a secure random value
       - key: JWT_ALGORITHM
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
@@ -46,7 +46,7 @@ services:
       - key: LOCAL_STORAGE_PATH
         value: /tmp/uploads
       - key: CORS_ORIGINS
-        value: https://commerce-web.onrender.com
+        value: https://commerce-web-q5ax.onrender.com
       - key: LOG_LEVEL
         value: INFO
       - key: API_V1_PREFIX
@@ -70,7 +70,7 @@ services:
 # ── PostgreSQL Database ────────────────────────────────────────────────────────
 databases:
   - name: commerce-db
-    plan: free                  # 1GB, expires after 90 days on free plan
+    plan: free # 1GB, expires after 90 days on free plan
     region: oregon
     databaseName: commerce_db
     user: commerce_admin
