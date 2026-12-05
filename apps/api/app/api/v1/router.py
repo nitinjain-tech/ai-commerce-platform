@@ -6,10 +6,11 @@ from app.domains.catalog.router import (
     admin_router as admin_catalog_router,
 )
 from app.domains.catalog.router import (
-    router as catalog_router,
+    media_router,
+    storage_router,
 )
 from app.domains.catalog.router import (
-    storage_router,
+    router as catalog_router,
 )
 from app.domains.inventory.router import admin_router as admin_inventory_router
 from app.domains.jobs.router import router as jobs_router
@@ -32,6 +33,7 @@ api_v1_router.include_router(jobs_router)
 api_v1_router.include_router(catalog_router)
 api_v1_router.include_router(admin_catalog_router)
 api_v1_router.include_router(storage_router)
+api_v1_router.include_router(media_router)
 api_v1_router.include_router(cart_router)
 api_v1_router.include_router(storefront_orders_router)
 api_v1_router.include_router(customer_orders_router)

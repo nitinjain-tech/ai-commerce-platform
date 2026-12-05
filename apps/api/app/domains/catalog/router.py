@@ -1,13 +1,16 @@
 import uuid
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Path, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Path, Query, Response, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_store_role
 from app.core.errors import BadRequestError, NotFoundError
+from app.db.rls import set_tenant_rls_context
 from app.db.session import get_db_session
 from app.domains.auth.models import User
+from app.domains.catalog.models import MediaAsset
 from app.domains.catalog.schemas import (
     CategoryCreate,
     CategoryRead,
@@ -29,7 +32,17 @@ from app.tenants.context import get_tenant_context
 router = APIRouter(prefix="/catalog", tags=["Catalog"])
 admin_router = APIRouter(prefix="/admin/stores/{storeSlug}/catalog", tags=["Store Admin Catalog"])
 storage_router = APIRouter(prefix="/admin/stores/{storeSlug}/storage", tags=["Store Admin Storage"])
+media_router = APIRouter(prefix="/media", tags=["Media"])
 storage_provider = LocalStorageProvider()
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+CONTENT_TYPE_BY_EXT = {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+}
 
 
 async def get_target_tenant_id(
@@ -271,15 +284,47 @@ async def upload_image(
     # Validate extension
     filename = file.filename or "uploaded.jpg"
     ext = filename.split(".")[-1].lower() if "." in filename else "jpg"
-    if ext not in ("jpg", "jpeg", "png", "webp", "gif"):
+    if ext not in CONTENT_TYPE_BY_EXT:
         raise BadRequestError(detail="Only image files (jpg, png, webp, gif) are permitted.")
 
-    unique_filename = f"{uuid.uuid4().hex[:12]}_{filename}"
-    dest_path = f"{storeSlug}/{unique_filename}"
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise BadRequestError(detail="Uploaded file is empty.")
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise BadRequestError(detail="Image exceeds the 5 MB upload limit.")
 
-    url = await storage_provider.upload(
-        file_obj=file.file,
-        destination_path=dest_path,
-        content_type=file.content_type,
+    tenant_id = await get_target_tenant_id(storeSlug, session)
+    await set_tenant_rls_context(session, tenant_id=tenant_id)
+
+    content_type = file.content_type or CONTENT_TYPE_BY_EXT[ext]
+    asset = MediaAsset(
+        tenant_id=tenant_id,
+        filename=filename[:255],
+        content_type=content_type[:128],
+        size_bytes=len(raw_bytes),
+        data=raw_bytes,
     )
-    return {"url": url, "filename": filename}
+    session.add(asset)
+    await session.commit()
+    await session.refresh(asset)
+
+    return {"url": f"/api/v1/media/{asset.id}", "filename": filename}
+
+
+@media_router.get("/{mediaId}")
+async def get_media_asset(
+    mediaId: uuid.UUID = Path(...),
+    session: AsyncSession = Depends(get_db_session),
+):
+    await set_tenant_rls_context(session, is_platform_admin=True)
+    asset = (
+        await session.execute(select(MediaAsset).where(MediaAsset.id == mediaId))
+    ).scalar_one_or_none()
+    if not asset:
+        raise NotFoundError(detail="Media asset not found.")
+
+    return Response(
+        content=asset.data,
+        media_type=asset.content_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
