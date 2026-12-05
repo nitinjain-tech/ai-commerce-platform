@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -263,3 +264,23 @@ class ProductImage(Base, TimestampMixin, TenantMixin):
         "Product",
         back_populates="images",
     )
+
+
+class MediaAsset(Base, TimestampMixin, TenantMixin):
+    """
+    Persistent uploaded media stored in PostgreSQL so assets survive
+    ephemeral container restarts (e.g. Render free tier).
+    Protected by PostgreSQL RLS.
+    """
+
+    __tablename__ = "media_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
