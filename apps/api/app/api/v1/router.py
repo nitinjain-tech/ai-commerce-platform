@@ -10,7 +10,6 @@ from app.domains.catalog.router import (
     storage_router,
 )
 from app.domains.catalog.router import (
-    media_router,
     router as catalog_router,
 )
 from app.domains.inventory.router import admin_router as admin_inventory_router
