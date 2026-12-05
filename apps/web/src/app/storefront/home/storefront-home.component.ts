@@ -6,11 +6,12 @@ import { AuthService } from '../../core/services/auth.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
+import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 @Component({
   selector: 'app-storefront-home',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
   template: `
     <!-- Storefront Hero Banner -->
     <section class="store-hero">
@@ -18,27 +19,34 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
         <div class="store-meta">
           @if (tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url) {
             <img
-              [src]="tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url"
+              [src]="(tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url) | mediaUrl"
               [alt]="tenantContext.currentTenant()?.name"
               class="store-logo"
             />
           }
           <div>
             <span class="tenant-badge">Official Store</span>
-            <h1 class="store-title">{{ tenantContext.currentTenant()?.name || 'Apex Athletics' }}</h1>
+            <h1 class="store-title">{{ tenantContext.currentTenant()?.name || 'Storefront' }}</h1>
             <p class="store-tagline">
-              {{ tenantContext.currentTenant()?.description || 'Engineered for endurance. Premium athletic apparel and footwear.' }}
+              {{ tenantContext.currentTenant()?.description || 'Browse our curated collection of products.' }}
             </p>
           </div>
         </div>
 
         @if (!authService.isAuthenticated()) {
           <div class="demo-login-callout">
-            <span class="callout-title">💡 Demo Access</span>
-            <div class="credentials-pills">
-              <span>Customer: <code>customer&#64;apex.local</code> / <code>Customer123!</code></span>
-              <span>Admin: <code>storeadmin&#64;apex.local</code> / <code>StoreAdmin123!</code></span>
-            </div>
+            @if (tenantContext.activeStoreSlug() === 'apex-athletics') {
+              <span class="callout-title">💡 Demo Access</span>
+              <div class="credentials-pills">
+                <span>Customer: <code>customer&#64;apex.local</code> / <code>Customer123!</code></span>
+                <span>Admin: <code>storeadmin&#64;apex.local</code> / <code>StoreAdmin123!</code></span>
+              </div>
+            } @else {
+              <span class="callout-title">Welcome to {{ tenantContext.currentTenant()?.name || 'our store' }}</span>
+              <p style="margin: 0; font-size: 0.85rem; color: #cbd5e1;">
+                Sign in or create an account to shop and track your orders.
+              </p>
+            }
             <div class="hero-auth-actions">
               <a routerLink="/login" class="btn btn-primary btn-sm">Sign In</a>
               <a routerLink="/register" class="btn btn-secondary btn-sm">Create Account</a>
@@ -49,7 +57,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
             <span>Welcome back, <strong>{{ authService.currentUser()?.displayName }}</strong>!</span>
             <div class="hero-auth-actions">
               @for (m of authService.currentUser()?.memberships; track m.storeSlug) {
-                @if (m.role === 'store_admin' || m.role === 'store_staff') {
+                @if ((m.role === 'store_admin' || m.role === 'store_staff') && m.storeSlug === tenantContext.activeStoreSlug()) {
                   <a [routerLink]="['/admin', m.storeSlug]" class="btn btn-secondary btn-sm">
                     ⚙️ Store Admin ({{ m.storeName || m.storeSlug }})
                   </a>
@@ -71,7 +79,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
           [class.active]="selectedCategorySlug() === null"
           (click)="onSelectCategory(null)"
         >
-          All Gear
+          All Products
         </button>
         @for (category of categories(); track category.id) {
           <button
@@ -89,7 +97,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
         <span class="search-icon">🔍</span>
         <input
           type="text"
-          placeholder="Search footwear, apparel, gear..."
+          placeholder="Search products..."
           [(ngModel)]="searchQuery"
           (input)="onSearchInput()"
           class="search-input"
@@ -114,7 +122,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
         </div>
       } @else if (products().length === 0) {
         <div class="empty-state">
-          <div class="empty-icon">👟</div>
+          <div class="empty-icon">🛍️</div>
           <h3>No products found</h3>
           <p>Try selecting another category or clearing your search query.</p>
           <button type="button" class="btn btn-secondary btn-sm" (click)="resetFilters()">
@@ -127,7 +135,7 @@ import { Category, ProductListItem } from '../../core/models/catalog.models';
             <a [routerLink]="['/products', prod.slug]" class="product-card">
               <div class="product-img-wrapper">
                 <img
-                  [src]="prod.thumbnailUrl || prod.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop'"
+                  [src]="(prod.thumbnailUrl || prod.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop') | mediaUrl"
                   [alt]="prod.name"
                   class="product-img"
                   loading="lazy"

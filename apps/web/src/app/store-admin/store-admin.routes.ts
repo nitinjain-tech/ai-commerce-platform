@@ -4,6 +4,8 @@ import { StoreAdminDashboardComponent } from './dashboard/store-admin-dashboard.
 import { StoreAdminProductListComponent } from './products/product-list.component';
 import { StoreAdminProductFormComponent } from './products/product-form.component';
 import { StoreAdminCategoryListComponent } from './categories/category-list.component';
+import { StoreAdminInventoryListComponent } from './inventory/inventory-list.component';
+import { StoreAdminOrderListComponent } from './orders/order-list.component';
 import { authGuard } from '../core/guards/auth.guard';
 import { roleGuard } from '../core/guards/role.guard';
 
@@ -32,6 +34,14 @@ export const STORE_ADMIN_ROUTES: Routes = [
       {
         path: 'categories',
         component: StoreAdminCategoryListComponent,
+      },
+      {
+        path: 'inventory',
+        component: StoreAdminInventoryListComponent,
+      },
+      {
+        path: 'orders',
+        component: StoreAdminOrderListComponent,
       },
     ],
   },

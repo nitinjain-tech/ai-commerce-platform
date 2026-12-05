@@ -201,6 +201,11 @@ class ProductVariant(Base, TimestampMixin, TenantMixin):
         default=0,
         nullable=False,
     )
+    low_stock_threshold: Mapped[int] = mapped_column(
+        Integer,
+        default=5,
+        nullable=False,
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,

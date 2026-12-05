@@ -4,12 +4,14 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CatalogService } from '../../core/services/catalog.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
+import { CartService } from '../../core/services/cart.service';
 import { ProductDetail, ProductVariant } from '../../core/models/catalog.models';
+import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
   template: `
     <div class="product-page-container">
       <nav class="breadcrumb">
@@ -37,7 +39,7 @@ import { ProductDetail, ProductVariant } from '../../core/models/catalog.models'
           <div class="gallery-column">
             <div class="main-image-frame">
               <img
-                [src]="activeImage() || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&auto=format&fit=crop'"
+                [src]="(activeImage() || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&auto=format&fit=crop') | mediaUrl"
                 [alt]="product()?.name"
                 class="main-image"
               />
@@ -52,7 +54,7 @@ import { ProductDetail, ProductVariant } from '../../core/models/catalog.models'
                     [class.active]="activeImage() === img.url"
                     (click)="activeImage.set(img.url)"
                   >
-                    <img [src]="img.url" [alt]="img.altText || product()?.name" />
+                    <img [src]="img.url | mediaUrl" [alt]="img.altText || product()?.name" />
                   </button>
                 }
               </div>
@@ -491,6 +493,7 @@ export class ProductDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly catalogService = inject(CatalogService);
   readonly tenantContext = inject(TenantContextService);
+  private readonly cartService = inject(CartService);
 
   readonly product = signal<ProductDetail | null>(null);
   readonly selectedVariant = signal<ProductVariant | null>(null);
@@ -578,12 +581,23 @@ export class ProductDetailComponent implements OnInit {
     const v = this.selectedVariant();
     const qty = this.quantity();
 
-    this.feedbackMessage.set(
-      `✓ Added ${qty}x "${p?.name}${v ? ' (' + v.name + ')' : ''}" to your cart!`
-    );
+    if (!v) {
+      this.feedbackMessage.set('Please select a variant before adding to cart.');
+      return;
+    }
 
-    setTimeout(() => {
-      this.feedbackMessage.set(null);
-    }, 4000);
+    this.cartService.addItem(v.id, qty).subscribe({
+      next: () => {
+        this.feedbackMessage.set(
+          `✓ Added ${qty}x "${p?.name} (${v.name})" to your cart!`
+        );
+        this.cartService.openDrawer();
+        setTimeout(() => this.feedbackMessage.set(null), 4000);
+      },
+      error: (err) => {
+        this.feedbackMessage.set(err?.error?.detail || 'Could not add item to cart.');
+        setTimeout(() => this.feedbackMessage.set(null), 4000);
+      },
+    });
   }
 }

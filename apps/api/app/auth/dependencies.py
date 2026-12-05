@@ -32,6 +32,23 @@ async def get_current_user(
     return user
 
 
+async def get_optional_current_user(
+    auth: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    session: AsyncSession = Depends(get_db_session),
+) -> Optional[User]:
+    """Return the authenticated active user if a valid Bearer token is provided, else None."""
+    if not auth or not auth.credentials:
+        return None
+    try:
+        payload = decode_access_token(auth.credentials)
+        user = await AuthService.get_user_by_id(session, payload.sub)
+        if user and user.is_active:
+            return user
+    except Exception:
+        return None
+    return None
+
+
 async def get_current_active_user(
     current_user: User = Depends(get_current_user),
 ) -> User:

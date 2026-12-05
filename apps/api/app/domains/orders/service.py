@@ -1,0 +1,235 @@
+import secrets
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import List, Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import BadRequestError, NotFoundError
+from app.db.rls import set_tenant_rls_context
+from app.domains.cart.service import CartService
+from app.domains.catalog.models import Product, ProductVariant
+from app.domains.inventory.service import InventoryService
+from app.domains.orders.models import Order, OrderItem
+from app.domains.orders.schemas import CheckoutRequest
+
+
+def _generate_order_number() -> str:
+    date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
+    rand_part = secrets.token_hex(3).upper()
+    return f"ORD-{date_part}-{rand_part}"
+
+
+class OrderService:
+    @staticmethod
+    async def checkout_from_cart(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        data: CheckoutRequest,
+        user_id: Optional[uuid.UUID] = None,
+        session_token: Optional[str] = None,
+    ) -> Order:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        cart = await CartService.find_active_cart(session, tenant_id, user_id, session_token)
+        if not cart or not cart.items:
+            raise BadRequestError(detail="Your cart is empty.")
+
+        is_postgres = session.bind is not None and session.bind.dialect.name == "postgresql"
+        order_number = _generate_order_number()
+
+        order_items_to_create: List[OrderItem] = []
+        subtotal = Decimal("0.00")
+        currency = "USD"
+
+        for ci in cart.items:
+            stmt = (
+                select(ProductVariant, Product)
+                .join(Product, ProductVariant.product_id == Product.id)
+                .where(
+                    ProductVariant.tenant_id == tenant_id,
+                    ProductVariant.id == ci.variant_id,
+                )
+            )
+            if is_postgres:
+                stmt = stmt.with_for_update()
+
+            row = (await session.execute(stmt)).first()
+            if not row:
+                raise BadRequestError(detail="One of the items in your cart is no longer available.")
+
+            variant, product = row
+            if not variant.is_active or not product.is_active:
+                raise BadRequestError(detail=f"Product '{product.name}' is no longer available.")
+
+            if variant.inventory_quantity < ci.quantity:
+                raise BadRequestError(
+                    detail=f"Insufficient stock for '{product.name} - {variant.name}'. Available: {variant.inventory_quantity}."
+                )
+
+            currency = product.currency or "USD"
+            unit_price = variant.price if variant.price is not None else product.base_price
+            line_total = unit_price * ci.quantity
+            subtotal += line_total
+
+            # Atomically deduct stock and record inventory ledger movement
+            await InventoryService.record_movement(
+                session=session,
+                tenant_id=tenant_id,
+                variant=variant,
+                movement_type="sale",
+                quantity_delta=-ci.quantity,
+                reference_type="order",
+                reference_id=order_number,
+                note=f"Checkout sale ({order_number})",
+                created_by_user_id=user_id,
+            )
+
+            order_items_to_create.append(
+                OrderItem(
+                    tenant_id=tenant_id,
+                    product_id=product.id,
+                    variant_id=variant.id,
+                    product_name=product.name,
+                    variant_name=variant.name,
+                    sku=variant.sku,
+                    quantity=ci.quantity,
+                    unit_price=unit_price,
+                    line_total=line_total,
+                )
+            )
+
+        order = Order(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            order_number=order_number,
+            status="pending",
+            customer_email=data.customer_email.lower().strip(),
+            customer_name=data.customer_name.strip(),
+            shipping_address=data.shipping_address.model_dump(by_alias=True),
+            subtotal=subtotal,
+            total_amount=subtotal,
+            currency=currency,
+            notes=data.notes,
+        )
+        session.add(order)
+        await session.flush()
+
+        for oi in order_items_to_create:
+            oi.order_id = order.id
+            session.add(oi)
+
+        # Mark cart as converted
+        cart.status = "converted"
+        await session.flush()
+
+        refreshed = (
+            await session.execute(
+                select(Order).where(Order.id == order.id).execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        return refreshed
+
+    @staticmethod
+    async def get_by_order_number(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_number: str,
+    ) -> Order:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        stmt = select(Order).where(
+            Order.tenant_id == tenant_id,
+            Order.order_number == order_number,
+        )
+        order = (await session.execute(stmt)).scalar_one_or_none()
+        if not order:
+            raise NotFoundError(detail=f"Order '{order_number}' not found.")
+        return order
+
+    @staticmethod
+    async def list_customer_orders(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> List[Order]:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        stmt = (
+            select(Order)
+            .where(Order.tenant_id == tenant_id, Order.user_id == user_id)
+            .order_by(Order.created_at.desc())
+        )
+        return list((await session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    async def list_store_orders(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        status_filter: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> List[Order]:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        stmt = select(Order).where(Order.tenant_id == tenant_id)
+        if status_filter and status_filter != "all":
+            stmt = stmt.where(Order.status == status_filter)
+        if search:
+            q = f"%{search.strip()}%"
+            stmt = stmt.where(
+                Order.order_number.ilike(q)
+                | Order.customer_email.ilike(q)
+                | Order.customer_name.ilike(q)
+            )
+        stmt = stmt.order_by(Order.created_at.desc())
+        return list((await session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    async def update_order_status(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_id: uuid.UUID,
+        new_status: str,
+        user_id: uuid.UUID,
+        note: Optional[str] = None,
+    ) -> Order:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        stmt = select(Order).where(Order.tenant_id == tenant_id, Order.id == order_id)
+        order = (await session.execute(stmt)).scalar_one_or_none()
+        if not order:
+            raise NotFoundError(detail="Order not found.")
+
+        if order.status == "cancelled" and new_status != "cancelled":
+            raise BadRequestError(detail="Cancelled orders cannot be reopened.")
+
+        # Restore inventory if transitioning into cancelled
+        if new_status == "cancelled" and order.status != "cancelled":
+            for oi in order.items:
+                if not oi.variant_id:
+                    continue
+                variant = (
+                    await session.execute(
+                        select(ProductVariant).where(
+                            ProductVariant.tenant_id == tenant_id,
+                            ProductVariant.id == oi.variant_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if variant:
+                    await InventoryService.record_movement(
+                        session=session,
+                        tenant_id=tenant_id,
+                        variant=variant,
+                        movement_type="cancellation_restore",
+                        quantity_delta=oi.quantity,
+                        reference_type="order",
+                        reference_id=order.order_number,
+                        note=note or f"Order {order.order_number} cancelled",
+                        created_by_user_id=user_id,
+                    )
+
+        order.status = new_status
+        await session.flush()
+        return (
+            await session.execute(
+                select(Order).where(Order.id == order.id).execution_options(populate_existing=True)
+            )
+        ).scalar_one()

@@ -2,12 +2,14 @@ import { Component, inject, OnInit } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
+import { CartService } from '../../core/services/cart.service';
+import { CartDrawerComponent } from '../cart/cart-drawer.component';
 import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-storefront-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, CommonModule],
+  imports: [RouterOutlet, RouterLink, CommonModule, CartDrawerComponent],
   template: `
     <div class="storefront-wrapper">
       <header class="navbar">
@@ -24,6 +26,13 @@ import { CommonModule } from '@angular/common';
 
           <nav class="nav-links">
             <a routerLink="/" class="nav-link">Home</a>
+
+            <button type="button" class="cart-nav-btn" (click)="cartService.openDrawer()">
+              🛒 Cart
+              @if (cartService.itemCount() > 0) {
+                <span class="cart-badge">{{ cartService.itemCount() }}</span>
+              }
+            </button>
             
             @if (authService.isAuthenticated()) {
               <a routerLink="/account" class="nav-link">Account</a>
@@ -53,9 +62,32 @@ import { CommonModule } from '@angular/common';
           <p>&copy; 2026 {{ tenantContext.currentTenant()?.name || 'AI Commerce Platform' }}. Multi-tenant modular monolith.</p>
         </div>
       </footer>
+
+      <app-cart-drawer></app-cart-drawer>
     </div>
   `,
   styles: [`
+    .cart-nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 9999px;
+      padding: 0.35rem 0.75rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    .cart-badge {
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.05rem 0.45rem;
+      border-radius: 9999px;
+    }
     .storefront-wrapper {
       min-height: 100vh;
       display: flex;
@@ -164,9 +196,12 @@ import { CommonModule } from '@angular/common';
 export class StorefrontLayoutComponent implements OnInit {
   readonly authService = inject(AuthService);
   readonly tenantContext = inject(TenantContextService);
+  readonly cartService = inject(CartService);
 
   ngOnInit(): void {
-    this.tenantContext.loadCurrentTenant().subscribe();
+    this.tenantContext.loadCurrentTenant().subscribe(() => {
+      this.cartService.loadCart().subscribe();
+    });
   }
 
   promptSwitchStore(): void {

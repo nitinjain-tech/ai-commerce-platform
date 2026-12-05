@@ -1,7 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { CommerceAdminService } from '../../core/services/commerce-admin.service';
+import { Order } from '../../core/models/commerce.models';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 
@@ -61,6 +63,36 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
           ></app-empty-state>
         }
       </div>
+    </div>
+
+    <div class="card orders-card" style="margin-top: 1.5rem;">
+      <h3 class="card-title">My Store Orders</h3>
+      @if (ordersLoading()) {
+        <p class="label">Loading your orders...</p>
+      } @else if (orders().length === 0) {
+        <app-empty-state
+          icon="🛍️"
+          title="No orders yet"
+          description="Orders you place in this store will appear here."
+        ></app-empty-state>
+      } @else {
+        <div class="memberships-list">
+          @for (order of orders(); track order.id) {
+            <div class="membership-item">
+              <div>
+                <a [routerLink]="['/orders', order.orderNumber]" class="store-name">
+                  {{ order.orderNumber }}
+                </a>
+                <span class="store-slug">{{ order.items.length }} item(s) · {{ order.createdAt | date:'mediumDate' }}</span>
+              </div>
+              <div class="membership-badge">
+                <span class="badge badge-primary">{{ order.status | uppercase }}</span>
+                <strong>\${{ order.totalAmount | number:'1.2-2' }}</strong>
+              </div>
+            </div>
+          }
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -125,6 +157,20 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
     }
   `]
 })
-export class CustomerDashboardComponent {
+export class CustomerDashboardComponent implements OnInit {
   readonly authService = inject(AuthService);
+  private readonly commerceService = inject(CommerceAdminService);
+
+  readonly orders = signal<Order[]>([]);
+  readonly ordersLoading = signal(true);
+
+  ngOnInit(): void {
+    this.commerceService.listMyOrders().subscribe({
+      next: (list) => {
+        this.orders.set(list);
+        this.ordersLoading.set(false);
+      },
+      error: () => this.ordersLoading.set(false),
+    });
+  }
 }
