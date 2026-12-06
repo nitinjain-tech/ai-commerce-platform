@@ -297,7 +297,9 @@ async def upload_image(
     await set_tenant_rls_context(session, tenant_id=tenant_id)
 
     content_type = file.content_type or CONTENT_TYPE_BY_EXT[ext]
+    asset_id = uuid.uuid4()
     asset = MediaAsset(
+        id=asset_id,
         tenant_id=tenant_id,
         filename=filename[:255],
         content_type=content_type[:128],
@@ -306,9 +308,8 @@ async def upload_image(
     )
     session.add(asset)
     await session.commit()
-    await session.refresh(asset)
 
-    return {"url": f"/api/v1/media/{asset.id}", "filename": filename}
+    return {"url": f"/api/v1/media/{asset_id}", "filename": filename}
 
 
 @media_router.get("/{mediaId}")
