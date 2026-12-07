@@ -1,0 +1,201 @@
+import uuid
+from decimal import Decimal
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.jwt import create_access_token
+from app.core.security import hash_password
+from app.domains.auth.models import Membership, User
+from app.domains.catalog.models import Product, ProductVariant
+from app.domains.tenants.models import Tenant
+
+
+@pytest.mark.asyncio
+async def test_saas_subscriptions_limits_csv_and_customers(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    seed_tenant: Tenant,
+    seed_user: User,
+    seed_platform_admin: User,
+):
+    store_admin = User(
+        id=uuid.uuid4(),
+        email="owner@apex.local",
+        password_hash=hash_password("OwnerPass123!"),
+        display_name="Store Owner",
+        is_active=True,
+        is_platform_admin=False,
+    )
+    db_session.add(store_admin)
+    await db_session.flush()
+    db_session.add(
+        Membership(
+            user_id=store_admin.id,
+            tenant_id=seed_tenant.id,
+            role="store_admin",
+            is_active=True,
+        )
+    )
+
+    product = Product(
+        id=uuid.uuid4(),
+        tenant_id=seed_tenant.id,
+        name="Apex Bottle",
+        slug="apex-bottle",
+        base_price=Decimal("25.00"),
+        currency="USD",
+        is_active=True,
+    )
+    db_session.add(product)
+    await db_session.flush()
+
+    variant = ProductVariant(
+        id=uuid.uuid4(),
+        tenant_id=seed_tenant.id,
+        product_id=product.id,
+        sku="BTL-100",
+        name="750ml",
+        inventory_quantity=10,
+        low_stock_threshold=5,
+        is_active=True,
+    )
+    db_session.add(variant)
+    await db_session.commit()
+
+    admin_token = create_access_token(
+        user_id=store_admin.id,
+        email=store_admin.email,
+        is_platform_admin=False,
+    )
+    platform_token = create_access_token(
+        user_id=seed_platform_admin.id,
+        email=seed_platform_admin.email,
+        is_platform_admin=True,
+    )
+    customer_token = create_access_token(
+        user_id=seed_user.id,
+        email=seed_user.email,
+        is_platform_admin=False,
+    )
+
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    platform_headers = {"Authorization": f"Bearer {platform_token}"}
+    cust_headers = {
+        "Authorization": f"Bearer {customer_token}",
+        "X-Tenant-Slug": seed_tenant.slug,
+    }
+
+    # 1. Public plans list returns Starter, Growth, Pro
+    plans_res = await client.get("/api/v1/subscriptions/plans")
+    assert plans_res.status_code == 200
+    assert [p["code"] for p in plans_res.json()] == ["starter", "growth", "pro"]
+
+    # 2. Store subscription auto-provisions Starter with usage counts
+    sub_res = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/subscription",
+        headers=admin_headers,
+    )
+    assert sub_res.status_code == 200
+    sub = sub_res.json()
+    assert sub["plan"]["code"] == "starter"
+    assert sub["usage"]["productsCount"] == 1
+    assert sub["usage"]["skusCount"] == 1
+    assert sub["usage"]["staffCount"] == 1
+
+    # 3. CSV export works on Starter
+    export_res = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/inventory/export.csv",
+        headers=admin_headers,
+    )
+    assert export_res.status_code == 200
+    assert "BTL-100" in export_res.text
+
+    # 4. Bulk CSV import is gated on Starter (403)
+    csv_payload = "sku,quantity_delta,note\nBTL-100,15,Restock pallet\n"
+    blocked_import = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/inventory/import",
+        files={"file": ("restock.csv", csv_payload.encode("utf-8"), "text/csv")},
+        headers=admin_headers,
+    )
+    assert blocked_import.status_code == 403
+
+    # 5. Store admin cannot self-activate paid Growth plan directly (403)
+    self_upgrade = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/subscription/change-plan",
+        json={"planCode": "growth", "billingCycle": "monthly"},
+        headers=admin_headers,
+    )
+    assert self_upgrade.status_code == 403
+
+    # 5b. Store admin requests upgrade -> stays on Starter until Super Admin approves
+    req_res = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/subscription/request-upgrade",
+        json={"planCode": "growth", "billingCycle": "monthly", "note": "Need bulk CSV"},
+        headers=admin_headers,
+    )
+    assert req_res.status_code == 200
+    assert req_res.json()["plan"]["code"] == "starter"
+    assert req_res.json()["requestStatus"] == "pending"
+    assert req_res.json()["requestedPlanCode"] == "growth"
+
+    # 5c. Platform Super Admin approves the upgrade -> Growth activates!
+    approve_res = await client.post(
+        f"/api/v1/platform/subscriptions/{seed_tenant.id}/approve-upgrade",
+        headers=platform_headers,
+    )
+    assert approve_res.status_code == 200
+    assert approve_res.json()["plan"]["code"] == "growth"
+    assert approve_res.json()["requestStatus"] == "approved"
+
+    ok_import = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/inventory/import",
+        files={"file": ("restock.csv", csv_payload.encode("utf-8"), "text/csv")},
+        headers=admin_headers,
+    )
+    assert ok_import.status_code == 200
+    assert ok_import.json()["updatedCount"] == 1
+
+    inv_res = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/inventory",
+        headers=admin_headers,
+    )
+    assert inv_res.json()["totalUnits"] == 25
+
+    # 6. Customer checkout -> appears in Store Customers Directory with spend aggregated
+    await client.post(
+        "/api/v1/storefront/cart/items",
+        json={"variantId": str(variant.id), "quantity": 2},
+        headers=cust_headers,
+    )
+    await client.post(
+        "/api/v1/storefront/checkout",
+        json={
+            "customerEmail": seed_user.email,
+            "customerName": "Jane Shopper",
+            "shippingAddress": {
+                "line1": "123 Main St",
+                "city": "Austin",
+                "postalCode": "78701",
+                "country": "US",
+            },
+        },
+        headers=cust_headers,
+    )
+
+    cust_dir = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/customers",
+        headers=admin_headers,
+    )
+    assert cust_dir.status_code == 200
+    shoppers = [c for c in cust_dir.json() if c["email"] == seed_user.email]
+    assert len(shoppers) == 1
+    assert shoppers[0]["ordersCount"] == 1
+    assert Decimal(str(shoppers[0]["totalSpent"])) == Decimal("50.00")
+
+    # 7. Platform Admin sees MRR = $29.00
+    plat_res = await client.get("/api/v1/platform/subscriptions", headers=platform_headers)
+    assert plat_res.status_code == 200
+    assert Decimal(str(plat_res.json()["mrr"])) == Decimal("29.00")
+    assert plat_res.json()["paidCount"] == 1

@@ -19,6 +19,9 @@ import { CommonModule } from '@angular/common';
           <a [routerLink]="['/admin', storeSlug]" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item">
             📊 Store Overview
           </a>
+          <a [routerLink]="['/admin', storeSlug, 'analytics']" routerLinkActive="active" class="nav-item">
+            📈 Analytics &amp; Profit
+          </a>
           <div class="nav-divider"></div>
           <span class="nav-section-title">Catalogue</span>
           <a [routerLink]="['/admin', storeSlug, 'products']" routerLinkActive="active" class="nav-item">
@@ -35,7 +38,14 @@ import { CommonModule } from '@angular/common';
           <a [routerLink]="['/admin', storeSlug, 'orders']" routerLinkActive="active" class="nav-item">
             🛍️ Orders
           </a>
-          <a class="nav-item disabled">👥 Customers</a>
+          <a [routerLink]="['/admin', storeSlug, 'customers']" routerLinkActive="active" class="nav-item">
+            👥 Customers
+          </a>
+          <div class="nav-divider"></div>
+          <span class="nav-section-title">Subscription</span>
+          <a [routerLink]="['/admin', storeSlug, 'billing']" routerLinkActive="active" class="nav-item">
+            💳 Plan & Billing
+          </a>
         </nav>
 
         <div class="sidebar-footer">

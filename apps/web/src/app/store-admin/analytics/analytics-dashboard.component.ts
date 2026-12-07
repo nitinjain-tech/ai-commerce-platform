@@ -1,0 +1,463 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { CommerceAdminService } from '../../core/services/commerce-admin.service';
+import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
+
+@Component({
+  selector: 'app-store-admin-analytics',
+  standalone: true,
+  imports: [CommonModule, RouterLink],
+  template: `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Profitability &amp; Inventory Analytics</h1>
+        <p class="page-subtitle">
+          Gross profit, margins, inventory velocity, and reorder recommendations for {{ storeSlug }}.
+        </p>
+      </div>
+      <div class="period-tabs">
+        @for (d of [7, 30, 90]; track d) {
+          <button
+            type="button"
+            class="period-btn"
+            [class.active]="periodDays() === d"
+            (click)="changePeriod(d)"
+          >
+            Last {{ d }}d
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (isLoading()) {
+      <div class="card empty-box">Computing store profitability &amp; inventory metrics...</div>
+    } @else {
+      @if (analytics(); as a) {
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="kpi-label">Gross Revenue ({{ a.periodDays }}d)</span>
+            <strong class="kpi-value">\${{ a.grossRevenue | number:'1.2-2' }}</strong>
+            <span class="kpi-sub">{{ a.ordersCount }} order(s) · AOV \${{ a.averageOrderValue | number:'1.2-2' }}</span>
+          </div>
+
+          <div class="card kpi-card kpi-profit">
+            <span class="kpi-label">Gross Profit</span>
+            <strong class="kpi-value profit-val">\${{ a.grossProfit | number:'1.2-2' }}</strong>
+            <span class="kpi-sub">Margin: <strong>{{ a.grossMarginPct }}%</strong> (COGS \${{ a.totalCogs | number:'1.2-2' }})</span>
+          </div>
+
+          <div class="card kpi-card">
+            <span class="kpi-label">Inventory Valuation</span>
+            <strong class="kpi-value">\${{ a.inventoryRetailValue | number:'1.2-2' }}</strong>
+            <span class="kpi-sub">Cost basis: \${{ a.inventoryCostValue | number:'1.2-2' }}</span>
+          </div>
+
+          <div class="card kpi-card kpi-warn">
+            <span class="kpi-label">Stock Health Alerts</span>
+            <strong class="kpi-value">{{ a.lowStockSkusCount + a.outOfStockSkusCount }}</strong>
+            <span class="kpi-sub">{{ a.lowStockSkusCount }} low stock · {{ a.outOfStockSkusCount }} out of stock</span>
+          </div>
+        </div>
+
+        <!-- Actionable Store Insights (AI-Ready) -->
+        @if (a.insights.length > 0) {
+          <div class="card insights-card">
+            <div class="section-head">
+              <h3>💡 Store Profitability &amp; Inventory Insights</h3>
+              <span class="ai-ready-badge">Smart Rules · AI-Ready</span>
+            </div>
+            <div class="insights-grid">
+              @for (ins of a.insights; track ins.title) {
+                <div class="insight-item" [attr.data-severity]="ins.severity">
+                  <div class="ins-title">{{ ins.title }}</div>
+                  <p class="ins-desc">{{ ins.description }}</p>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Revenue vs Profit Trend -->
+        <div class="card chart-card">
+          <div class="section-head">
+            <h3>📈 Daily Revenue vs. Gross Profit (Last 14 Days)</h3>
+            <div class="legend">
+              <span class="leg-item"><i class="dot rev"></i> Revenue</span>
+              <span class="leg-item"><i class="dot prof"></i> Profit</span>
+            </div>
+          </div>
+          <div class="bar-chart">
+            @for (pt of a.revenueTrend; track pt.date) {
+              <div class="bar-col" [title]="pt.date + ': Rev $' + pt.revenue + ' | Profit $' + pt.profit">
+                <div class="bar-pair">
+                  <div class="bar rev-bar" [style.height.%]="barHeight(pt.revenue)"></div>
+                  <div class="bar prof-bar" [style.height.%]="barHeight(pt.profit)"></div>
+                </div>
+                <span class="bar-lbl">{{ pt.date.slice(5) }}</span>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Reorder Alerts -->
+        <div class="card table-card" style="margin-bottom: 1.5rem;">
+          <div class="table-header-row">
+            <div>
+              <h3>🚨 Restock Priority &amp; Days of Cover</h3>
+              <p class="sub-txt">Estimated from your {{ a.periodDays }}-day sales velocity to prevent stockouts.</p>
+            </div>
+            <a [routerLink]="['/admin', storeSlug, 'inventory']" class="btn btn-secondary btn-sm">
+              Manage Inventory →
+            </a>
+          </div>
+
+          @if (a.reorderAlerts.length === 0) {
+            <div class="empty-inline">All SKUs have healthy stock coverage!</div>
+          } @else {
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>SKU / Product</th>
+                  <th>On Hand</th>
+                  <th>Velocity / Day</th>
+                  <th>Days Left</th>
+                  <th>Suggested Reorder</th>
+                  <th>Urgency</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of a.reorderAlerts; track r.variantId) {
+                  <tr>
+                    <td>
+                      <strong>{{ r.productName }}</strong>
+                      <div class="muted-sm">{{ r.variantName }} · {{ r.sku }}</div>
+                    </td>
+                    <td><strong>{{ r.currentStock }}</strong></td>
+                    <td>{{ r.dailyVelocity }}/day</td>
+                    <td>{{ r.daysOfCover !== null && r.daysOfCover !== undefined ? r.daysOfCover + 'd' : '—' }}</td>
+                    <td><strong class="reorder-qty">+{{ r.suggestedReorderQty }} units</strong></td>
+                    <td>
+                      <span class="urgency-pill" [attr.data-urgency]="r.urgency">
+                        {{ r.urgency | uppercase }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+
+        <!-- SKU Breakdown Tabs: Top Profitable vs Slow Moving -->
+        <div class="card table-card">
+          <div class="table-header-row">
+            <div class="subtabs">
+              <button
+                type="button"
+                class="subtab-btn"
+                [class.active]="skuTab() === 'top'"
+                (click)="skuTab.set('top')"
+              >
+                🏆 Top Profitable SKUs ({{ a.topSkus.length }})
+              </button>
+              <button
+                type="button"
+                class="subtab-btn"
+                [class.active]="skuTab() === 'slow'"
+                (click)="skuTab.set('slow')"
+              >
+                🧊 Slow-Moving Capital ({{ a.slowMovingSkus.length }})
+              </button>
+            </div>
+          </div>
+
+          @if (skuTab() === 'top') {
+            @if (a.topSkus.length === 0) {
+              <div class="empty-inline">No completed sales recorded in the last {{ a.periodDays }} days.</div>
+            } @else {
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>SKU / Product</th>
+                    <th>Units Sold</th>
+                    <th>Revenue</th>
+                    <th>COGS</th>
+                    <th>Gross Profit</th>
+                    <th>Margin %</th>
+                    <th>In Stock</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of a.topSkus; track s.sku) {
+                    <tr>
+                      <td>
+                        <strong>{{ s.productName }}</strong>
+                        <div class="muted-sm">{{ s.variantName }} · {{ s.sku }}</div>
+                      </td>
+                      <td>{{ s.unitsSold }}</td>
+                      <td>\${{ s.revenue | number:'1.2-2' }}</td>
+                      <td>\${{ s.cogs | number:'1.2-2' }}</td>
+                      <td><strong class="profit-val">\${{ s.grossProfit | number:'1.2-2' }}</strong></td>
+                      <td><span class="margin-pill">{{ s.marginPct }}%</span></td>
+                      <td>{{ s.currentStock }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          } @else {
+            @if (a.slowMovingSkus.length === 0) {
+              <div class="empty-inline">Every stocked SKU recorded sales in this period!</div>
+            } @else {
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>SKU / Product</th>
+                    <th>In Stock</th>
+                    <th>Tied-Up Cost Capital</th>
+                    <th>Retail Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of a.slowMovingSkus; track s.variantId) {
+                    <tr>
+                      <td>
+                        <strong>{{ s.productName }}</strong>
+                        <div class="muted-sm">{{ s.variantName }} · {{ s.sku }}</div>
+                      </td>
+                      <td>{{ s.currentStock }}</td>
+                      <td><strong>\${{ s.capitalTiedUp | number:'1.2-2' }}</strong></td>
+                      <td>\${{ s.retailValue | number:'1.2-2' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          }
+        </div>
+      }
+    }
+  `,
+  styles: [`
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .page-title { margin: 0; font-size: 1.5rem; color: #0f172a; }
+    .page-subtitle { margin: 0.25rem 0 0; color: #64748b; font-size: 0.875rem; }
+    .period-tabs {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 0.25rem;
+      border-radius: 0.5rem;
+    }
+    .period-btn {
+      border: none;
+      background: transparent;
+      padding: 0.4rem 0.8rem;
+      border-radius: 0.375rem;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .period-btn.active { background: #ffffff; color: #0f172a; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.875rem;
+      padding: 1.25rem 1.5rem;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .kpi-card { display: flex; flex-direction: column; gap: 0.3rem; }
+    .kpi-profit { border-left: 4px solid #16a34a; }
+    .kpi-warn { border-left: 4px solid #f59e0b; }
+    .kpi-label { font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase; }
+    .kpi-value { font-size: 1.65rem; color: #0f172a; }
+    .profit-val { color: #15803d; }
+    .kpi-sub { font-size: 0.78rem; color: #64748b; }
+    .insights-card { margin-bottom: 1.5rem; }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .section-head h3 { margin: 0; font-size: 1.05rem; color: #0f172a; }
+    .ai-ready-badge {
+      background: #f5f3ff;
+      color: #6d28d9;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.25rem 0.6rem;
+      border-radius: 9999px;
+      border: 1px solid #ddd6fe;
+    }
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 0.875rem;
+    }
+    .insight-item {
+      padding: 0.875rem 1rem;
+      border-radius: 0.625rem;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .insight-item[data-severity="action"] { background: #fef2f2; border-color: #fecaca; }
+    .insight-item[data-severity="warning"] { background: #fffbeb; border-color: #fde68a; }
+    .insight-item[data-severity="positive"] { background: #f0fdf4; border-color: #bbf7d0; }
+    .ins-title { font-weight: 700; font-size: 0.875rem; color: #0f172a; margin-bottom: 0.25rem; }
+    .ins-desc { margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.4; }
+    .chart-card { margin-bottom: 1.5rem; }
+    .legend { display: flex; gap: 1rem; font-size: 0.78rem; color: #475569; }
+    .leg-item { display: inline-flex; align-items: center; gap: 0.3rem; }
+    .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .dot.rev { background: #3b82f6; }
+    .dot.prof { background: #16a34a; }
+    .bar-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 0.45rem;
+      height: 170px;
+      padding-top: 1rem;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+      gap: 0.35rem;
+    }
+    .bar-pair {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 130px;
+      width: 100%;
+      justify-content: center;
+    }
+    .bar {
+      width: 40%;
+      max-width: 14px;
+      min-height: 2px;
+      border-radius: 3px 3px 0 0;
+    }
+    .rev-bar { background: #3b82f6; }
+    .prof-bar { background: #16a34a; }
+    .bar-lbl { font-size: 0.65rem; color: #64748b; }
+    .table-card { padding: 0; overflow-x: auto; }
+    .table-header-row {
+      padding: 1.15rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #f1f5f9;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .table-header-row h3 { margin: 0; font-size: 1rem; }
+    .sub-txt { margin: 0.2rem 0 0; font-size: 0.78rem; color: #64748b; }
+    .data-table { width: 100%; border-collapse: collapse; }
+    .data-table th, .data-table td {
+      padding: 0.8rem 1.25rem;
+      border-bottom: 1px solid #f1f5f9;
+      text-align: left;
+      font-size: 0.85rem;
+    }
+    .data-table th {
+      background: #f8fafc;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    .muted-sm { font-size: 0.75rem; color: #64748b; }
+    .reorder-qty { color: #1d4ed8; }
+    .urgency-pill {
+      padding: 0.2rem 0.55rem;
+      border-radius: 9999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .urgency-pill[data-urgency="critical"] { background: #fee2e2; color: #991b1b; }
+    .urgency-pill[data-urgency="high"] { background: #fef3c7; color: #92400e; }
+    .margin-pill {
+      background: #dcfce7;
+      color: #166534;
+      padding: 0.15rem 0.5rem;
+      border-radius: 9999px;
+      font-weight: 700;
+      font-size: 0.75rem;
+    }
+    .subtabs { display: flex; gap: 0.5rem; }
+    .subtab-btn {
+      padding: 0.4rem 0.85rem;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      border-radius: 9999px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .subtab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .empty-box, .empty-inline { padding: 2rem; text-align: center; color: #64748b; }
+  `],
+})
+export class StoreAdminAnalyticsDashboardComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly commerceService = inject(CommerceAdminService);
+
+  storeSlug = '';
+  readonly periodDays = signal<number>(30);
+  readonly skuTab = signal<'top' | 'slow'>('top');
+  readonly analytics = signal<StoreAnalyticsOverview | null>(null);
+  readonly isLoading = signal<boolean>(true);
+
+  readonly maxTrendValue = computed(() => {
+    const trend = this.analytics()?.revenueTrend || [];
+    const maxVal = Math.max(...trend.map((t) => Math.max(t.revenue, t.profit)), 1);
+    return maxVal;
+  });
+
+  ngOnInit(): void {
+    this.storeSlug = this.route.parent?.snapshot.paramMap.get('storeSlug') || '';
+    this.loadAnalytics();
+  }
+
+  changePeriod(days: number): void {
+    this.periodDays.set(days);
+    this.loadAnalytics();
+  }
+
+  loadAnalytics(): void {
+    if (!this.storeSlug) return;
+    this.isLoading.set(true);
+    this.commerceService.getStoreAnalytics(this.storeSlug, this.periodDays()).subscribe({
+      next: (res) => {
+        this.analytics.set(res);
+        this.isLoading.set(false);
+      },
+      error: () => this.isLoading.set(false),
+    });
+  }
+
+  barHeight(val: number): number {
+    if (val <= 0) return 2;
+    return Math.max(4, Math.min(100, Math.round((val / this.maxTrendValue()) * 100)));
+  }
+}

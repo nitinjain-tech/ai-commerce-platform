@@ -3,10 +3,16 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   InventoryAdjustRequest,
+  InventoryImportResult,
   InventoryMovement,
   InventorySkuItem,
   InventorySummary,
   Order,
+  PlatformSubscriptionOverview,
+  StoreAnalyticsOverview,
+  StoreCustomer,
+  SubscriptionPlan,
+  TenantSubscription,
 } from '../models/commerce.models';
 
 @Injectable({
@@ -70,5 +76,92 @@ export class CommerceAdminService {
 
   listMyOrders(): Observable<Order[]> {
     return this.http.get<Order[]>('/api/v1/customer/orders');
+  }
+
+  exportInventoryCsv(storeSlug: string): Observable<Blob> {
+    return this.http.get(`/api/v1/admin/stores/${storeSlug}/inventory/export.csv`, {
+      responseType: 'blob',
+    });
+  }
+
+  importInventoryCsv(storeSlug: string, file: File): Observable<InventoryImportResult> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<InventoryImportResult>(
+      `/api/v1/admin/stores/${storeSlug}/inventory/import`,
+      formData
+    );
+  }
+
+  listStoreCustomers(storeSlug: string, search?: string): Observable<StoreCustomer[]> {
+    let params = new HttpParams();
+    if (search) params = params.set('search', search);
+    return this.http.get<StoreCustomer[]>(`/api/v1/admin/stores/${storeSlug}/customers`, {
+      params,
+    });
+  }
+
+  listSubscriptionPlans(): Observable<SubscriptionPlan[]> {
+    return this.http.get<SubscriptionPlan[]>('/api/v1/subscriptions/plans');
+  }
+
+  getStoreSubscription(storeSlug: string): Observable<TenantSubscription> {
+    return this.http.get<TenantSubscription>(`/api/v1/admin/stores/${storeSlug}/subscription`);
+  }
+
+  changeStorePlan(
+    storeSlug: string,
+    planCode: string,
+    billingCycle: 'monthly' | 'yearly'
+  ): Observable<TenantSubscription> {
+    return this.http.post<TenantSubscription>(
+      `/api/v1/admin/stores/${storeSlug}/subscription/change-plan`,
+      { planCode, billingCycle }
+    );
+  }
+
+  requestStorePlanUpgrade(
+    storeSlug: string,
+    planCode: string,
+    billingCycle: 'monthly' | 'yearly',
+    note?: string
+  ): Observable<TenantSubscription> {
+    return this.http.post<TenantSubscription>(
+      `/api/v1/admin/stores/${storeSlug}/subscription/request-upgrade`,
+      { planCode, billingCycle, note }
+    );
+  }
+
+  getPlatformSubscriptions(): Observable<PlatformSubscriptionOverview> {
+    return this.http.get<PlatformSubscriptionOverview>('/api/v1/platform/subscriptions');
+  }
+
+  platformUpdateSubscription(
+    tenantId: string,
+    payload: { planCode?: string; status?: string; billingCycle?: string }
+  ): Observable<TenantSubscription> {
+    return this.http.patch<TenantSubscription>(`/api/v1/platform/subscriptions/${tenantId}`, payload);
+  }
+
+  approveUpgradeRequest(tenantId: string): Observable<TenantSubscription> {
+    return this.http.post<TenantSubscription>(
+      `/api/v1/platform/subscriptions/${tenantId}/approve-upgrade`,
+      {}
+    );
+  }
+
+  rejectUpgradeRequest(tenantId: string): Observable<TenantSubscription> {
+    return this.http.post<TenantSubscription>(
+      `/api/v1/platform/subscriptions/${tenantId}/reject-upgrade`,
+      {}
+    );
+  }
+
+  getStoreAnalytics(storeSlug: string, days = 30): Observable<StoreAnalyticsOverview> {
+    const params = new HttpParams().set('days', days);
+    return this.http.get<StoreAnalyticsOverview>(
+      `/api/v1/admin/stores/${storeSlug}/analytics`,
+      { params }
+    );
   }
 }

@@ -55,6 +55,11 @@ class TenantService:
         )
         session.add(tenant)
         await session.flush()
+
+        # Provision default Starter SaaS subscription for the new tenant
+        from app.domains.subscriptions.service import SubscriptionService
+
+        await SubscriptionService.get_or_provision_subscription(session, tenant.id)
         return tenant
 
     @staticmethod

@@ -110,3 +110,148 @@ export interface InventoryMovement {
   createdByUserId?: string | null;
   createdAt: string;
 }
+
+export interface InventoryImportResult {
+  updatedCount: number;
+  skippedCount: number;
+  errors: string[];
+}
+
+export interface StoreCustomer {
+  userId?: string | null;
+  email: string;
+  displayName: string;
+  role: string;
+  ordersCount: number;
+  totalSpent: number;
+  lastOrderAt?: string | null;
+  joinedAt?: string | null;
+}
+
+export interface SubscriptionPlan {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  monthlyPrice: number;
+  yearlyPrice: number;
+  maxProducts: number;
+  maxSkus: number;
+  maxStaffUsers: number;
+  allowCsvExport: boolean;
+  allowBulkImport: boolean;
+  isActive: boolean;
+}
+
+export interface StoreUsage {
+  productsCount: number;
+  skusCount: number;
+  staffCount: number;
+}
+
+export interface TenantSubscription {
+  id: string;
+  tenantId: string;
+  status: 'trialing' | 'active' | 'past_due' | 'cancelled';
+  billingCycle: 'monthly' | 'yearly';
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  requestedPlanCode?: string | null;
+  requestedBillingCycle?: 'monthly' | 'yearly' | null;
+  requestStatus?: 'pending' | 'approved' | 'rejected' | null;
+  requestedAt?: string | null;
+  notes?: string | null;
+  plan: SubscriptionPlan;
+  usage?: StoreUsage | null;
+}
+
+export interface PlatformTenantSubscriptionSummary {
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  planCode: string;
+  planName: string;
+  monthlyPrice: number;
+  status: string;
+  billingCycle: string;
+  currentPeriodEnd: string;
+  requestedPlanCode?: string | null;
+  requestedBillingCycle?: string | null;
+  requestStatus?: string | null;
+}
+
+export interface PlatformSubscriptionOverview {
+  mrr: number;
+  activeCount: number;
+  paidCount: number;
+  subscriptions: PlatformTenantSubscriptionSummary[];
+}
+
+export interface AnalyticsTrendPoint {
+  date: string;
+  revenue: number;
+  profit: number;
+  orders: number;
+}
+
+export interface SkuProfitabilityItem {
+  variantId: string;
+  productName: string;
+  variantName: string;
+  sku: string;
+  unitsSold: number;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  marginPct: number;
+  currentStock: number;
+}
+
+export interface ReorderAlertItem {
+  variantId: string;
+  productName: string;
+  variantName: string;
+  sku: string;
+  currentStock: number;
+  lowStockThreshold: number;
+  dailyVelocity: number;
+  daysOfCover?: number | null;
+  suggestedReorderQty: number;
+  urgency: 'critical' | 'high' | 'watch';
+}
+
+export interface SlowMovingSkuItem {
+  variantId: string;
+  productName: string;
+  variantName: string;
+  sku: string;
+  currentStock: number;
+  capitalTiedUp: number;
+  retailValue: number;
+}
+
+export interface StoreInsightItem {
+  category: string;
+  severity: 'positive' | 'warning' | 'action';
+  title: string;
+  description: string;
+}
+
+export interface StoreAnalyticsOverview {
+  periodDays: number;
+  grossRevenue: number;
+  totalCogs: number;
+  grossProfit: number;
+  grossMarginPct: number;
+  ordersCount: number;
+  averageOrderValue: number;
+  inventoryRetailValue: number;
+  inventoryCostValue: number;
+  lowStockSkusCount: number;
+  outOfStockSkusCount: number;
+  revenueTrend: AnalyticsTrendPoint[];
+  topSkus: SkuProfitabilityItem[];
+  reorderAlerts: ReorderAlertItem[];
+  slowMovingSkus: SlowMovingSkuItem[];
+  insights: StoreInsightItem[];
+}

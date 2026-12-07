@@ -1,7 +1,9 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { CommerceAdminService } from '../../core/services/commerce-admin.service';
+import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 
 @Component({
@@ -15,34 +17,94 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     ></app-page-header>
 
     <div class="metrics-grid">
-      <div class="card metric-card">
-        <span class="metric-label">Store Status</span>
-        <span class="metric-value status-active">Active</span>
-        <span class="metric-sub">Isolation: PostgreSQL RLS</span>
-      </div>
+      @if (overview(); as ov) {
+        <div class="card metric-card">
+          <span class="metric-label">30-Day Revenue</span>
+          <span class="metric-value">\${{ ov.grossRevenue | number:'1.2-2' }}</span>
+          <span class="metric-sub">{{ ov.ordersCount }} order(s) · AOV \${{ ov.averageOrderValue | number:'1.2-2' }}</span>
+        </div>
 
-      <div class="card metric-card">
-        <span class="metric-label">Active Scope</span>
-        <span class="metric-value">{{ storeSlug }}</span>
-        <span class="metric-sub">Tenant Partition Key</span>
-      </div>
+        <div class="card metric-card">
+          <span class="metric-label">30-Day Gross Profit</span>
+          <span class="metric-value status-active">\${{ ov.grossProfit | number:'1.2-2' }}</span>
+          <span class="metric-sub">Gross Margin: {{ ov.grossMarginPct }}%</span>
+        </div>
+
+        <div class="card metric-card">
+          <span class="metric-label">Inventory Alerts</span>
+          <span class="metric-value">{{ ov.lowStockSkusCount + ov.outOfStockSkusCount }}</span>
+          <span class="metric-sub">{{ ov.lowStockSkusCount }} low · {{ ov.outOfStockSkusCount }} out of stock</span>
+        </div>
+      } @else {
+        <div class="card metric-card">
+          <span class="metric-label">Store Status</span>
+          <span class="metric-value status-active">Active</span>
+          <span class="metric-sub">Isolation: PostgreSQL RLS</span>
+        </div>
+
+        <div class="card metric-card">
+          <span class="metric-label">Active Scope</span>
+          <span class="metric-value">{{ storeSlug }}</span>
+          <span class="metric-sub">Tenant Partition Key</span>
+        </div>
+      }
 
       <div class="card metric-card">
         <span class="metric-label">Your Store Role</span>
         <span class="metric-value">{{ userStoreRole }}</span>
-        <span class="metric-sub">Verified via JWT & DB</span>
+        <span class="metric-sub">Verified via JWT &amp; DB</span>
       </div>
     </div>
 
     <!-- Quick Actions Card -->
     <div class="quick-actions-section">
-      <h3 class="section-heading">Catalog Operations</h3>
+      <h3 class="section-heading">Store Operations</h3>
       <div class="actions-grid">
+        <a [routerLink]="['/admin', storeSlug, 'analytics']" class="card action-card">
+          <div class="action-icon">📈</div>
+          <div>
+            <h4>Profitability Analytics</h4>
+            <p>Track revenue, COGS margins, reorder alerts, and slow-moving SKUs.</p>
+          </div>
+        </a>
+
         <a [routerLink]="['/admin', storeSlug, 'products']" class="card action-card">
           <div class="action-icon">📦</div>
           <div>
-            <h4>Products & Inventory</h4>
-            <p>View, create, and manage products, variants, and stock levels.</p>
+            <h4>Products & Variants</h4>
+            <p>View, create, and manage products, pricing, and variants.</p>
+          </div>
+        </a>
+
+        <a [routerLink]="['/admin', storeSlug, 'inventory']" class="card action-card">
+          <div class="action-icon">📊</div>
+          <div>
+            <h4>Inventory & CSV Ledger</h4>
+            <p>Monitor low-stock alerts, adjust SKUs, and bulk import/export CSV.</p>
+          </div>
+        </a>
+
+        <a [routerLink]="['/admin', storeSlug, 'orders']" class="card action-card">
+          <div class="action-icon">🛍️</div>
+          <div>
+            <h4>Orders & Fulfillment</h4>
+            <p>Confirm, ship, or cancel store orders with automatic stock sync.</p>
+          </div>
+        </a>
+
+        <a [routerLink]="['/admin', storeSlug, 'customers']" class="card action-card">
+          <div class="action-icon">👥</div>
+          <div>
+            <h4>Store Customers</h4>
+            <p>Track registered shoppers, guest buyers, and order spend.</p>
+          </div>
+        </a>
+
+        <a [routerLink]="['/admin', storeSlug, 'billing']" class="card action-card">
+          <div class="action-icon">💳</div>
+          <div>
+            <h4>Plan & Usage</h4>
+            <p>Inspect SKU quotas, staff limits, and upgrade subscription tier.</p>
           </div>
         </a>
 
@@ -57,10 +119,10 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     </div>
 
     <div class="card info-box">
-      <h3>Phase 3 Catalogue & RLS Boundaries Active</h3>
+      <h3>Multi-Tenant Isolation & SaaS Quotas Active</h3>
       <p>
-        Queries executing against this store are partitioned automatically at the database layer via PostgreSQL Row-Level Security.
-        The Catalog, Variants, and Images adhere strictly to the tenant boundary for <code>{{ storeSlug }}</code>.
+        Queries executing against this store are partitioned automatically at the database layer via PostgreSQL Row-Level Security,
+        and SKU/staff quotas are enforced server-side for <code>{{ storeSlug }}</code>.
       </p>
     </div>
   `,
@@ -159,9 +221,11 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 export class StoreAdminDashboardComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly authService = inject(AuthService);
+  private readonly commerceService = inject(CommerceAdminService);
 
   storeSlug = '';
   userStoreRole = 'store_admin';
+  readonly overview = signal<StoreAnalyticsOverview | null>(null);
 
   ngOnInit(): void {
     this.storeSlug = this.route.parent?.snapshot.paramMap.get('storeSlug') || '';
@@ -173,6 +237,11 @@ export class StoreAdminDashboardComponent implements OnInit {
       if (membership) {
         this.userStoreRole = membership.role;
       }
+    }
+    if (this.storeSlug) {
+      this.commerceService.getStoreAnalytics(this.storeSlug, 30).subscribe({
+        next: (res) => this.overview.set(res),
+      });
     }
   }
 }

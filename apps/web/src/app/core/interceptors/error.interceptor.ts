@@ -12,7 +12,14 @@ export const errorInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, n
         const currentUrl = router.url;
         router.navigate(['/login'], { queryParams: { returnUrl: currentUrl } });
       } else if (error.status === 403) {
-        router.navigate(['/forbidden']);
+        const detail = String(error.error?.detail || '').toLowerCase();
+        const isPlanLimitError =
+          detail.includes('plan') ||
+          detail.includes('upgrade') ||
+          detail.includes('subscription');
+        if (!isPlanLimitError) {
+          router.navigate(['/forbidden']);
+        }
       }
       return throwError(() => error);
     })

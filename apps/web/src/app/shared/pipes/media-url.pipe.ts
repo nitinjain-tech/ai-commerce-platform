@@ -8,7 +8,7 @@ import { environment } from '../../../environments/environment';
 export class MediaUrlPipe implements PipeTransform {
   transform(url: string | null | undefined): string {
     if (!url) return '';
-    if (environment.apiUrl && url.startsWith('/uploads')) {
+    if (environment.apiUrl && (url.startsWith('/uploads') || url.startsWith('/api'))) {
       return `${environment.apiUrl}${url}`;
     }
     return url;

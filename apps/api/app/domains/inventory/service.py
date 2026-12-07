@@ -1,3 +1,5 @@
+import csv
+import io
 import uuid
 from typing import List, Optional
 
@@ -10,6 +12,7 @@ from app.domains.catalog.models import Product, ProductVariant
 from app.domains.inventory.models import InventoryMovement
 from app.domains.inventory.schemas import (
     InventoryAdjustRequest,
+    InventoryImportResult,
     InventorySkuItem,
     InventorySummary,
 )
@@ -55,7 +58,11 @@ class InventoryService:
             elif stock_status == "low_stock":
                 low_stock_count += 1
 
-            effective_price = variant.price if variant.price is not None else product.base_price
+            effective_price = (
+                variant.price
+                if (variant.price is not None and variant.price > 0)
+                else product.base_price
+            )
             item = InventorySkuItem(
                 variant_id=variant.id,
                 product_id=product.id,
@@ -175,7 +182,11 @@ class InventoryService:
         stock_status = _compute_stock_status(
             variant.inventory_quantity, variant.low_stock_threshold
         )
-        effective_price = variant.price if variant.price is not None else product.base_price
+        effective_price = (
+            variant.price
+            if (variant.price is not None and variant.price > 0)
+            else product.base_price
+        )
         return InventorySkuItem(
             variant_id=variant.id,
             product_id=product.id,
@@ -208,3 +219,111 @@ class InventoryService:
             .limit(limit)
         )
         return list((await session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    async def export_inventory_csv(session: AsyncSession, tenant_id: uuid.UUID) -> str:
+        summary = await InventoryService.get_inventory_summary(session, tenant_id)
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "sku",
+            "product_name",
+            "variant_name",
+            "price",
+            "inventory_quantity",
+            "low_stock_threshold",
+            "stock_status",
+            "inventory_value",
+        ])
+        for item in summary.items:
+            value = item.price * item.inventory_quantity
+            writer.writerow([
+                item.sku,
+                item.product_name,
+                item.variant_name,
+                f"{item.price:.2f}",
+                item.inventory_quantity,
+                item.low_stock_threshold,
+                item.stock_status,
+                f"{value:.2f}",
+            ])
+        return output.getvalue()
+
+    @staticmethod
+    async def import_inventory_csv(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        csv_text: str,
+        user_id: uuid.UUID,
+    ) -> InventoryImportResult:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        reader = csv.DictReader(io.StringIO(csv_text.strip()))
+        if not reader.fieldnames or "sku" not in [f.strip().lower() for f in reader.fieldnames]:
+            raise BadRequestError(
+                detail="CSV must include a 'sku' column and either 'quantity_delta' or 'new_quantity'."
+            )
+
+        updated_count = 0
+        skipped_count = 0
+        errors: List[str] = []
+
+        for idx, raw_row in enumerate(reader, start=2):
+            row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw_row.items()}
+            sku = row.get("sku", "")
+            if not sku:
+                skipped_count += 1
+                errors.append(f"Row {idx}: missing sku")
+                continue
+
+            variant = (
+                await session.execute(
+                    select(ProductVariant).where(
+                        ProductVariant.tenant_id == tenant_id,
+                        ProductVariant.sku == sku,
+                    )
+                )
+            ).scalar_one_or_none()
+            if not variant:
+                skipped_count += 1
+                errors.append(f"Row {idx}: SKU '{sku}' not found in this store")
+                continue
+
+            try:
+                if row.get("new_quantity"):
+                    target_qty = int(row["new_quantity"])
+                    if target_qty < 0:
+                        raise ValueError("new_quantity cannot be negative")
+                    delta = target_qty - variant.inventory_quantity
+                    movement_type = "manual_adjustment"
+                elif row.get("quantity_delta"):
+                    delta = int(row["quantity_delta"])
+                    movement_type = "restock" if delta >= 0 else "manual_adjustment"
+                else:
+                    skipped_count += 1
+                    errors.append(f"Row {idx} ({sku}): provide quantity_delta or new_quantity")
+                    continue
+            except ValueError as exc:
+                skipped_count += 1
+                errors.append(f"Row {idx} ({sku}): invalid quantity ({exc})")
+                continue
+
+            note = row.get("note") or "Bulk CSV stock import"
+            if delta != 0:
+                await InventoryService.record_movement(
+                    session=session,
+                    tenant_id=tenant_id,
+                    variant=variant,
+                    movement_type=movement_type,
+                    quantity_delta=delta,
+                    reference_type="csv_import",
+                    reference_id=sku,
+                    note=note,
+                    created_by_user_id=user_id,
+                )
+            updated_count += 1
+
+        return InventoryImportResult(
+            updated_count=updated_count,
+            skipped_count=skipped_count,
+            errors=errors[:25],
+        )

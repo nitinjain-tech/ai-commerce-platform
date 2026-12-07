@@ -60,3 +60,11 @@ class InventoryMovementRead(BaseModel):
     created_at: datetime = Field(..., alias="createdAt")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
+class InventoryImportResult(BaseModel):
+    updated_count: int = Field(..., alias="updatedCount")
+    skipped_count: int = Field(..., alias="skippedCount")
+    errors: List[str] = Field(default_factory=list)
+
+    model_config = ConfigDict(populate_by_name=True)

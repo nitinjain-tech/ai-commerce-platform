@@ -369,6 +369,27 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
             </div>
 
             <div class="form-group">
+              <label class="form-label" for="costPrice">Cost Price (COGS)</label>
+              <div class="price-input-wrapper">
+                <span class="currency-prefix">$</span>
+                <input
+                  id="costPrice"
+                  type="number"
+                  step="0.01"
+                  class="form-control price-control"
+                  formControlName="costPrice"
+                  placeholder="0.00"
+                />
+              </div>
+              <span class="field-hint">
+                Used to compute Gross Profit &amp; Margin in Analytics
+                @if (estimatedMarginPct() !== null) {
+                  — <strong>{{ estimatedMarginPct() }}% margin</strong>
+                }
+              </span>
+            </div>
+
+            <div class="form-group">
               <label class="form-label" for="currency">Currency</label>
               <input
                 id="currency"
@@ -679,6 +700,7 @@ export class StoreAdminProductFormComponent implements OnInit {
     description: [""],
     basePrice: [0, [Validators.required, Validators.min(0)]],
     compareAtPrice: [null],
+    costPrice: [null, [Validators.min(0)]],
     currency: ["USD"],
     categoryId: [null],
     isActive: [true],
@@ -725,6 +747,7 @@ export class StoreAdminProductFormComponent implements OnInit {
           description: product.description,
           basePrice: product.basePrice ?? product.base_price,
           compareAtPrice: product.compareAtPrice ?? product.compare_at_price,
+          costPrice: product.costPrice ?? product.cost_price ?? null,
           currency: product.currency,
           categoryId: product.categoryId ?? product.category_id,
           isActive: product.isActive ?? product.is_active,
@@ -760,6 +783,13 @@ export class StoreAdminProductFormComponent implements OnInit {
         );
       },
     });
+  }
+
+  estimatedMarginPct(): number | null {
+    const price = Number(this.form.get("basePrice")?.value || 0);
+    const cost = Number(this.form.get("costPrice")?.value || 0);
+    if (price <= 0 || cost <= 0) return null;
+    return Math.round(((price - cost) / price) * 1000) / 10;
   }
 
   generateDefaultSku(): string {
@@ -842,6 +872,7 @@ export class StoreAdminProductFormComponent implements OnInit {
         description: fv.description,
         basePrice: fv.basePrice,
         compareAtPrice: fv.compareAtPrice,
+        costPrice: fv.costPrice,
         currency: fv.currency,
         categoryId: fv.categoryId,
         isActive: fv.isActive,
@@ -868,6 +899,7 @@ export class StoreAdminProductFormComponent implements OnInit {
         description: fv.description,
         basePrice: fv.basePrice,
         compareAtPrice: fv.compareAtPrice,
+        costPrice: fv.costPrice,
         currency: fv.currency,
         categoryId: fv.categoryId,
         isActive: fv.isActive,

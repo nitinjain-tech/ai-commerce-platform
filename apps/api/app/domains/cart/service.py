@@ -91,7 +91,11 @@ class CartService:
             if not product or not variant:
                 continue
             currency = product.currency or "USD"
-            unit_price = variant.price if variant.price is not None else product.base_price
+            unit_price = (
+                variant.price
+                if (variant.price is not None and variant.price > 0)
+                else product.base_price
+            )
             line_total = unit_price * ci.quantity
             subtotal += line_total
             item_count += ci.quantity
@@ -160,7 +164,11 @@ class CartService:
         )
         existing_item = (await session.execute(existing_stmt)).scalar_one_or_none()
 
-        unit_price = variant.price if variant.price is not None else product.base_price
+        unit_price = (
+            variant.price
+            if (variant.price is not None and variant.price > 0)
+            else product.base_price
+        )
         desired_qty = data.quantity + (existing_item.quantity if existing_item else 0)
 
         if variant.inventory_quantity < desired_qty:

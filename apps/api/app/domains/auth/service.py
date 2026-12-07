@@ -159,6 +159,11 @@ class AuthService:
         allowed_roles = {"store_admin", "store_staff", "customer"}
         role = data.role if data.role in allowed_roles else "store_admin"
 
+        if role in ("store_admin", "store_staff") and not existing_membership:
+            from app.domains.subscriptions.service import SubscriptionService
+
+            await SubscriptionService.enforce_staff_limit(session, tenant.id)
+
         if existing_membership:
             existing_membership.role = role
             existing_membership.is_active = True

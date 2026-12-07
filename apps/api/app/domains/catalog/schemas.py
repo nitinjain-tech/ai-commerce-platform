@@ -50,6 +50,7 @@ class ProductVariantBase(BaseModel):
     sku: str = Field(..., min_length=1, max_length=64)
     name: str = Field(..., min_length=1, max_length=255)
     price: Optional[Decimal] = None
+    cost_price: Optional[Decimal] = Field(None, ge=0, alias="costPrice")
     inventory_quantity: int = Field(0, alias="inventoryQuantity")
     low_stock_threshold: int = Field(5, ge=0, alias="lowStockThreshold")
     is_active: bool = Field(True, alias="isActive")
@@ -65,6 +66,7 @@ class ProductVariantUpdate(BaseModel):
     sku: Optional[str] = Field(None, min_length=1, max_length=64)
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     price: Optional[Decimal] = None
+    cost_price: Optional[Decimal] = Field(None, ge=0, alias="costPrice")
     inventory_quantity: Optional[int] = Field(None, alias="inventoryQuantity")
     low_stock_threshold: Optional[int] = Field(None, ge=0, alias="lowStockThreshold")
     is_active: Optional[bool] = Field(None, alias="isActive")
@@ -111,6 +113,7 @@ class ProductBase(BaseModel):
     description: Optional[str] = None
     base_price: Decimal = Field(..., ge=0, alias="basePrice")
     compare_at_price: Optional[Decimal] = Field(None, ge=0, alias="compareAtPrice")
+    cost_price: Optional[Decimal] = Field(None, ge=0, alias="costPrice")
     currency: str = Field("USD", max_length=3)
     category_id: Optional[uuid.UUID] = Field(None, alias="categoryId")
     is_active: bool = Field(True, alias="isActive")
@@ -130,6 +133,7 @@ class ProductUpdate(BaseModel):
     description: Optional[str] = None
     base_price: Optional[Decimal] = Field(None, ge=0, alias="basePrice")
     compare_at_price: Optional[Decimal] = Field(None, ge=0, alias="compareAtPrice")
+    cost_price: Optional[Decimal] = Field(None, ge=0, alias="costPrice")
     currency: Optional[str] = Field(None, max_length=3)
     category_id: Optional[uuid.UUID] = Field(None, alias="categoryId")
     is_active: Optional[bool] = Field(None, alias="isActive")

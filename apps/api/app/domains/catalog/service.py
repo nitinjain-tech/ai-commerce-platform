@@ -247,7 +247,12 @@ class CatalogService:
         tenant_id: uuid.UUID,
         data: ProductCreate,
     ) -> Product:
+        from app.domains.subscriptions.service import SubscriptionService
+
         await set_tenant_rls_context(session, tenant_id=tenant_id)
+        await SubscriptionService.enforce_product_and_sku_limits(
+            session, tenant_id, adding_products=1, adding_skus=len(data.variants)
+        )
         existing = await CatalogService.get_product_by_slug(session, tenant_id, data.slug)
         if existing:
             raise ConflictError(detail=f"Product with slug '{data.slug}' already exists in this store.")
@@ -260,6 +265,7 @@ class CatalogService:
             description=data.description,
             base_price=data.base_price,
             compare_at_price=data.compare_at_price,
+            cost_price=data.cost_price,
             currency=data.currency,
             is_active=data.is_active,
             is_featured=data.is_featured,
@@ -292,7 +298,8 @@ class CatalogService:
                 product_id=product.id,
                 sku=sku_to_use,
                 name=v.name,
-                price=v.price or data.base_price,
+                price=v.price if (v.price is not None and v.price > 0) else None,
+                cost_price=v.cost_price,
                 inventory_quantity=v.inventory_quantity,
                 low_stock_threshold=v.low_stock_threshold,
                 is_active=v.is_active,
@@ -337,9 +344,17 @@ class CatalogService:
         if data.description is not None:
             product.description = data.description
         if data.base_price is not None:
+            old_base_price = product.base_price
             product.base_price = data.base_price
+            for variant in product.variants:
+                if variant.price is not None and (
+                    variant.price == 0 or variant.price == old_base_price
+                ):
+                    variant.price = None
         if data.compare_at_price is not None:
             product.compare_at_price = data.compare_at_price
+        if data.cost_price is not None:
+            product.cost_price = data.cost_price
         if data.currency is not None:
             product.currency = data.currency
         if data.category_id is not None:
@@ -371,7 +386,12 @@ class CatalogService:
         product_id: uuid.UUID,
         data: ProductVariantCreate,
     ) -> ProductVariant:
+        from app.domains.subscriptions.service import SubscriptionService
+
         await set_tenant_rls_context(session, tenant_id=tenant_id)
+        await SubscriptionService.enforce_product_and_sku_limits(
+            session, tenant_id, adding_products=0, adding_skus=1
+        )
         product = await CatalogService.get_product_by_id(session, tenant_id, product_id)
         if not product:
             raise NotFoundError(detail="Product not found.")
@@ -381,7 +401,8 @@ class CatalogService:
             product_id=product.id,
             sku=data.sku,
             name=data.name,
-            price=data.price or product.base_price,
+            price=data.price if (data.price is not None and data.price > 0) else None,
+            cost_price=data.cost_price,
             inventory_quantity=data.inventory_quantity,
             is_active=data.is_active,
         )
