@@ -1,6 +1,7 @@
 import csv
 import io
 import uuid
+from decimal import Decimal, InvalidOperation
 from typing import List, Optional
 
 from sqlalchemy import select
@@ -250,12 +251,37 @@ class InventoryService:
         return output.getvalue()
 
     @staticmethod
+    async def generate_sample_csv(session: AsyncSession, tenant_id: uuid.UUID) -> str:
+        summary = await InventoryService.get_inventory_summary(session, tenant_id)
+        sku1 = summary.items[0].sku if len(summary.items) > 0 else "SKU-SAMPLE-01"
+        sku2 = summary.items[1].sku if len(summary.items) > 1 else sku1
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "sku",
+            "type",
+            "quantity_delta",
+            "unit_price",
+            "customer_name",
+            "note",
+        ])
+        writer.writerow([sku1, "restock", "10", "", "", "Weekly supplier restock (+10 units)"])
+        writer.writerow([sku1, "sale", "-2", "", "Walk-in Customer", "Offline store sale (counts in Orders & Profit)"])
+        writer.writerow([sku2, "damage", "-1", "", "", "Damaged / write-off (-1 unit, stock only)"])
+        return output.getvalue()
+
+    @staticmethod
     async def import_inventory_csv(
         session: AsyncSession,
         tenant_id: uuid.UUID,
+        store_slug: str,
         csv_text: str,
         user_id: uuid.UUID,
     ) -> InventoryImportResult:
+        from app.domains.orders.schemas import OfflineSaleItemRequest, OfflineSaleRequest
+        from app.domains.orders.service import OrderService
+
         await set_tenant_rls_context(session, tenant_id=tenant_id)
         reader = csv.DictReader(io.StringIO(csv_text.strip()))
         if not reader.fieldnames or "sku" not in [f.strip().lower() for f in reader.fieldnames]:
@@ -264,6 +290,7 @@ class InventoryService:
             )
 
         updated_count = 0
+        sales_recorded_count = 0
         skipped_count = 0
         errors: List[str] = []
 
@@ -288,16 +315,74 @@ class InventoryService:
                 errors.append(f"Row {idx}: SKU '{sku}' not found in this store")
                 continue
 
+            row_type = (row.get("type") or row.get("movement_type") or "").strip().lower()
+            note = row.get("note") or "Bulk CSV stock import"
+
+            # Handle offline sale rows by creating a real POS Order + COGS + Ledger entry
+            if row_type in ("sale", "offline_sale", "pos"):
+                raw_qty = row.get("quantity_delta") or row.get("quantity") or ""
+                try:
+                    qty_val = abs(int(raw_qty))
+                    if qty_val <= 0:
+                        raise ValueError("sale quantity must be non-zero")
+                except ValueError as exc:
+                    skipped_count += 1
+                    errors.append(f"Row {idx} ({sku}): invalid sale quantity ({exc})")
+                    continue
+
+                price_override = None
+                raw_price = row.get("unit_price") or row.get("unit_price_override") or ""
+                if raw_price:
+                    try:
+                        price_override = Decimal(raw_price)
+                        if price_override < 0:
+                            raise ValueError("negative price")
+                    except (InvalidOperation, ValueError):
+                        skipped_count += 1
+                        errors.append(f"Row {idx} ({sku}): invalid unit_price '{raw_price}'")
+                        continue
+
+                cust_name = row.get("customer_name") or "Walk-in Customer"
+                try:
+                    await OrderService.record_offline_sale(
+                        session=session,
+                        tenant_id=tenant_id,
+                        store_slug=store_slug,
+                        data=OfflineSaleRequest(
+                            customer_name=cust_name,
+                            items=[
+                                OfflineSaleItemRequest(
+                                    variant_id=variant.id,
+                                    quantity=qty_val,
+                                    unit_price_override=price_override,
+                                )
+                            ],
+                            note=note,
+                        ),
+                        user_id=user_id,
+                    )
+                    updated_count += 1
+                    sales_recorded_count += 1
+                except BadRequestError as exc:
+                    skipped_count += 1
+                    errors.append(f"Row {idx} ({sku}): {exc.detail}")
+                continue
+
             try:
                 if row.get("new_quantity"):
                     target_qty = int(row["new_quantity"])
                     if target_qty < 0:
                         raise ValueError("new_quantity cannot be negative")
                     delta = target_qty - variant.inventory_quantity
-                    movement_type = "manual_adjustment"
+                    movement_type = row_type if row_type in ("manual_adjustment", "restock", "return", "damage") else "manual_adjustment"
                 elif row.get("quantity_delta"):
                     delta = int(row["quantity_delta"])
-                    movement_type = "restock" if delta >= 0 else "manual_adjustment"
+                    if row_type in ("manual_adjustment", "restock", "return", "damage"):
+                        movement_type = row_type
+                        if movement_type == "damage" and delta > 0:
+                            delta = -delta
+                    else:
+                        movement_type = "restock" if delta >= 0 else "manual_adjustment"
                 else:
                     skipped_count += 1
                     errors.append(f"Row {idx} ({sku}): provide quantity_delta or new_quantity")
@@ -307,23 +392,28 @@ class InventoryService:
                 errors.append(f"Row {idx} ({sku}): invalid quantity ({exc})")
                 continue
 
-            note = row.get("note") or "Bulk CSV stock import"
             if delta != 0:
-                await InventoryService.record_movement(
-                    session=session,
-                    tenant_id=tenant_id,
-                    variant=variant,
-                    movement_type=movement_type,
-                    quantity_delta=delta,
-                    reference_type="csv_import",
-                    reference_id=sku,
-                    note=note,
-                    created_by_user_id=user_id,
-                )
+                try:
+                    await InventoryService.record_movement(
+                        session=session,
+                        tenant_id=tenant_id,
+                        variant=variant,
+                        movement_type=movement_type,
+                        quantity_delta=delta,
+                        reference_type="csv_import",
+                        reference_id=sku,
+                        note=note,
+                        created_by_user_id=user_id,
+                    )
+                except BadRequestError as exc:
+                    skipped_count += 1
+                    errors.append(f"Row {idx} ({sku}): {exc.detail}")
+                    continue
             updated_count += 1
 
         return InventoryImportResult(
             updated_count=updated_count,
+            sales_recorded_count=sales_recorded_count,
             skipped_count=skipped_count,
             errors=errors[:25],
         )

@@ -7,6 +7,7 @@ import {
   InventoryMovement,
   InventorySkuItem,
   InventorySummary,
+  OfflineSaleRequest,
   Order,
   PlatformSubscriptionOverview,
   StoreAnalyticsOverview,
@@ -80,6 +81,12 @@ export class CommerceAdminService {
 
   exportInventoryCsv(storeSlug: string): Observable<Blob> {
     return this.http.get(`/api/v1/admin/stores/${storeSlug}/inventory/export.csv`, {
+      responseType: 'blob',
+    });
+  }
+
+  downloadSampleInventoryCsv(storeSlug: string): Observable<Blob> {
+    return this.http.get(`/api/v1/admin/stores/${storeSlug}/inventory/sample.csv`, {
       responseType: 'blob',
     });
   }
@@ -162,6 +169,13 @@ export class CommerceAdminService {
     return this.http.get<StoreAnalyticsOverview>(
       `/api/v1/admin/stores/${storeSlug}/analytics`,
       { params }
+    );
+  }
+
+  recordOfflineSale(storeSlug: string, payload: OfflineSaleRequest): Observable<Order> {
+    return this.http.post<Order>(
+      `/api/v1/admin/stores/${storeSlug}/orders/offline-sale`,
+      payload
     );
   }
 }

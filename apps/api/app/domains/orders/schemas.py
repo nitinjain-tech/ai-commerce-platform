@@ -70,3 +70,20 @@ class OrderStatusUpdateRequest(BaseModel):
         pattern=r"^(pending|confirmed|packed|shipped|delivered|cancelled)$",
     )
     note: Optional[str] = Field(None, max_length=500)
+
+
+class OfflineSaleItemRequest(BaseModel):
+    variant_id: uuid.UUID = Field(..., alias="variantId")
+    quantity: int = Field(..., ge=1, le=9999)
+    unit_price_override: Optional[Decimal] = Field(None, ge=0, alias="unitPriceOverride")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class OfflineSaleRequest(BaseModel):
+    customer_name: str = Field("Walk-in Customer", min_length=1, max_length=255, alias="customerName")
+    customer_email: Optional[str] = Field(None, max_length=255, alias="customerEmail")
+    items: List[OfflineSaleItemRequest] = Field(..., min_length=1)
+    note: Optional[str] = Field(None, max_length=500)
+
+    model_config = ConfigDict(populate_by_name=True)

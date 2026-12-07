@@ -13,13 +13,13 @@ from app.domains.cart.service import CartService
 from app.domains.catalog.models import Product, ProductVariant
 from app.domains.inventory.service import InventoryService
 from app.domains.orders.models import Order, OrderItem
-from app.domains.orders.schemas import CheckoutRequest
+from app.domains.orders.schemas import CheckoutRequest, OfflineSaleRequest
 
 
-def _generate_order_number() -> str:
+def _generate_order_number(prefix: str = "ORD") -> str:
     date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
     rand_part = secrets.token_hex(3).upper()
-    return f"ORD-{date_part}-{rand_part}"
+    return f"{prefix}-{date_part}-{rand_part}"
 
 
 class OrderService:
@@ -237,6 +237,127 @@ class OrderService:
                     )
 
         order.status = new_status
+        await session.flush()
+        return (
+            await session.execute(
+                select(Order).where(Order.id == order.id).execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+
+    @staticmethod
+    async def record_offline_sale(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        store_slug: str,
+        data: OfflineSaleRequest,
+        user_id: uuid.UUID,
+    ) -> Order:
+        """
+        Record an offline / walk-in store sale (POS) as a real Order + InventoryMovement
+        so stock levels, order history, and store profitability analytics stay in sync.
+        """
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        is_postgres = session.bind is not None and session.bind.dialect.name == "postgresql"
+        order_number = _generate_order_number("POS")
+
+        order_items_to_create: List[OrderItem] = []
+        subtotal = Decimal("0.00")
+        currency = "USD"
+
+        for line in data.items:
+            stmt = (
+                select(ProductVariant, Product)
+                .join(Product, ProductVariant.product_id == Product.id)
+                .where(
+                    ProductVariant.tenant_id == tenant_id,
+                    ProductVariant.id == line.variant_id,
+                )
+            )
+            if is_postgres:
+                stmt = stmt.with_for_update()
+
+            row = (await session.execute(stmt)).first()
+            if not row:
+                raise NotFoundError(detail=f"SKU variant '{line.variant_id}' not found in store.")
+
+            variant, product = row
+            if variant.inventory_quantity < line.quantity:
+                raise BadRequestError(
+                    detail=f"Insufficient stock for '{product.name} ({variant.sku})'. Available: {variant.inventory_quantity}."
+                )
+
+            currency = product.currency or "USD"
+            unit_price = (
+                line.unit_price_override
+                if line.unit_price_override is not None
+                else (
+                    variant.price
+                    if (variant.price is not None and variant.price > 0)
+                    else product.base_price
+                )
+            )
+            unit_cost = (
+                variant.cost_price
+                if (variant.cost_price is not None and variant.cost_price > 0)
+                else (product.cost_price if product.cost_price is not None else Decimal("0.00"))
+            )
+            line_total = unit_price * line.quantity
+            subtotal += line_total
+
+            await InventoryService.record_movement(
+                session=session,
+                tenant_id=tenant_id,
+                variant=variant,
+                movement_type="sale",
+                quantity_delta=-line.quantity,
+                reference_type="offline_sale",
+                reference_id=order_number,
+                note=data.note or f"Offline / in-store sale ({order_number})",
+                created_by_user_id=user_id,
+            )
+
+            order_items_to_create.append(
+                OrderItem(
+                    tenant_id=tenant_id,
+                    product_id=product.id,
+                    variant_id=variant.id,
+                    product_name=product.name,
+                    variant_name=variant.name,
+                    sku=variant.sku,
+                    quantity=line.quantity,
+                    unit_price=unit_price,
+                    unit_cost=unit_cost,
+                    line_total=line_total,
+                )
+            )
+
+        clean_email = (data.customer_email or "").strip().lower() or f"walkin@{store_slug}.local"
+        order = Order(
+            tenant_id=tenant_id,
+            user_id=None,
+            order_number=order_number,
+            status="delivered",
+            customer_email=clean_email,
+            customer_name=data.customer_name.strip(),
+            shipping_address={
+                "channel": "in_store_pos",
+                "line1": "In-Store Counter Sale",
+                "city": "In-Store",
+                "postalCode": "00000",
+                "country": "US",
+            },
+            subtotal=subtotal,
+            total_amount=subtotal,
+            currency=currency,
+            notes=data.note or "Offline / in-store sale",
+        )
+        session.add(order)
+        await session.flush()
+
+        for oi in order_items_to_create:
+            oi.order_id = order.id
+            session.add(oi)
+
         await session.flush()
         return (
             await session.execute(
