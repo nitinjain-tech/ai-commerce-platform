@@ -1,6 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -51,9 +52,12 @@ import { CommonModule } from '@angular/common';
             👥 Customers
           </a>
           <div class="nav-divider"></div>
-          <span class="nav-section-title">Subscription</span>
+          <span class="nav-section-title">Subscription & Store</span>
           <a [routerLink]="['/admin', storeSlug, 'billing']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             💳 Plan & Billing
+          </a>
+          <a [routerLink]="['/admin', storeSlug, 'settings']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
+            ⚙️ Store Settings & Team
           </a>
         </nav>
 
@@ -300,11 +304,15 @@ import { CommonModule } from '@angular/common';
 export class StoreAdminLayoutComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly authService = inject(AuthService);
+  readonly tenantContext = inject(TenantContextService);
   storeSlug = '';
   readonly sidebarOpen = signal(false);
 
   ngOnInit(): void {
     this.storeSlug = this.route.snapshot.paramMap.get('storeSlug') || '';
+    if (this.storeSlug) {
+      this.tenantContext.loadCurrentTenant(this.storeSlug).subscribe();
+    }
   }
 
   toggleSidebar(): void {

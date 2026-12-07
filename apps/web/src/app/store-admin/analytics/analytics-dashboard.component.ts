@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
 import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-analytics',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -38,20 +39,20 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
         <div class="kpi-grid">
           <div class="card kpi-card">
             <span class="kpi-label">Gross Revenue ({{ a.periodDays }}d)</span>
-            <strong class="kpi-value">\${{ a.grossRevenue | number:'1.2-2' }}</strong>
-            <span class="kpi-sub">{{ a.ordersCount }} order(s) · AOV \${{ a.averageOrderValue | number:'1.2-2' }}</span>
+            <strong class="kpi-value">{{ a.grossRevenue | storeCurrency: a.currency }}</strong>
+            <span class="kpi-sub">{{ a.ordersCount }} order(s) · AOV {{ a.averageOrderValue | storeCurrency: a.currency }}</span>
           </div>
 
           <div class="card kpi-card kpi-profit">
             <span class="kpi-label">Gross Profit</span>
-            <strong class="kpi-value profit-val">\${{ a.grossProfit | number:'1.2-2' }}</strong>
-            <span class="kpi-sub">Margin: <strong>{{ a.grossMarginPct }}%</strong> (COGS \${{ a.totalCogs | number:'1.2-2' }})</span>
+            <strong class="kpi-value profit-val">{{ a.grossProfit | storeCurrency: a.currency }}</strong>
+            <span class="kpi-sub">Margin: <strong>{{ a.grossMarginPct }}%</strong> (COGS {{ a.totalCogs | storeCurrency: a.currency }})</span>
           </div>
 
           <div class="card kpi-card">
             <span class="kpi-label">Inventory Valuation</span>
-            <strong class="kpi-value">\${{ a.inventoryRetailValue | number:'1.2-2' }}</strong>
-            <span class="kpi-sub">Cost basis: \${{ a.inventoryCostValue | number:'1.2-2' }}</span>
+            <strong class="kpi-value">{{ a.inventoryRetailValue | storeCurrency: a.currency }}</strong>
+            <span class="kpi-sub">Cost basis: {{ a.inventoryCostValue | storeCurrency: a.currency }}</span>
           </div>
 
           <div class="card kpi-card kpi-warn">
@@ -90,7 +91,16 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
           </div>
           <div class="bar-chart">
             @for (pt of a.revenueTrend; track pt.date) {
-              <div class="bar-col" [title]="pt.date + ': Rev $' + pt.revenue + ' | Profit $' + pt.profit">
+              <div
+                class="bar-col"
+                [title]="
+                  pt.date +
+                  ': Rev ' +
+                  (pt.revenue | storeCurrency: a.currency) +
+                  ' | Profit ' +
+                  (pt.profit | storeCurrency: a.currency)
+                "
+              >
                 <div class="bar-pair">
                   <div class="bar rev-bar" [style.height.%]="barHeight(pt.revenue)"></div>
                   <div class="bar prof-bar" [style.height.%]="barHeight(pt.profit)"></div>
@@ -197,9 +207,9 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
                         <div class="muted-sm">{{ s.variantName }} · {{ s.sku }}</div>
                       </td>
                       <td>{{ s.unitsSold }}</td>
-                      <td>\${{ s.revenue | number:'1.2-2' }}</td>
-                      <td>\${{ s.cogs | number:'1.2-2' }}</td>
-                      <td><strong class="profit-val">\${{ s.grossProfit | number:'1.2-2' }}</strong></td>
+                      <td>{{ s.revenue | storeCurrency: a.currency }}</td>
+                      <td>{{ s.cogs | storeCurrency: a.currency }}</td>
+                      <td><strong class="profit-val">{{ s.grossProfit | storeCurrency: a.currency }}</strong></td>
                       <td><span class="margin-pill">{{ s.marginPct }}%</span></td>
                       <td>{{ s.currentStock }}</td>
                     </tr>
@@ -228,8 +238,8 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
                         <div class="muted-sm">{{ s.variantName }} · {{ s.sku }}</div>
                       </td>
                       <td>{{ s.currentStock }}</td>
-                      <td><strong>\${{ s.capitalTiedUp | number:'1.2-2' }}</strong></td>
-                      <td>\${{ s.retailValue | number:'1.2-2' }}</td>
+                      <td><strong>{{ s.capitalTiedUp | storeCurrency: a.currency }}</strong></td>
+                      <td>{{ s.retailValue | storeCurrency: a.currency }}</td>
                     </tr>
                   }
                 </tbody>

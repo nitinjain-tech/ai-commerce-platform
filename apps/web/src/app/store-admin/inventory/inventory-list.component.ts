@@ -3,17 +3,19 @@ import { CommonModule } from "@angular/common";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { CommerceAdminService } from "../../core/services/commerce-admin.service";
+import { TenantContextService } from "../../core/services/tenant-context.service";
 import {
   InventoryImportResult,
   InventoryMovement,
   InventorySkuItem,
   InventorySummary,
 } from "../../core/models/commerce.models";
+import { StoreCurrencyPipe } from "../../shared/pipes/store-currency.pipe";
 
 @Component({
   selector: "app-store-admin-inventory-list",
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -163,7 +165,7 @@ import {
                 <td>
                   <code class="sku-code">{{ item.sku }}</code>
                 </td>
-                <td>\${{ item.price | number: "1.2-2" }}</td>
+                <td>{{ item.price | storeCurrency }}</td>
                 <td>
                   <strong>{{ item.inventoryQuantity }}</strong>
                 </td>
@@ -317,7 +319,7 @@ import {
               />
             </div>
             <div class="form-group">
-              <label>Sale Unit Price ($)</label>
+              <label>Sale Unit Price ({{ tenantContext.currencySymbol() }})</label>
               <input
                 type="number"
                 step="0.01"
@@ -355,7 +357,14 @@ import {
               [disabled]="isSaving() || offlineQty < 1"
               (click)="submitOfflineSale()"
             >
-              {{ isSaving() ? "Recording..." : "Complete Sale ($" + ((offlineQty * (offlinePrice ?? selectedSku()!.price)) | number:'1.2-2') + ")" }}
+              {{
+                isSaving()
+                  ? "Recording..."
+                  : "Complete Sale (" +
+                    ((offlineQty * (offlinePrice ?? selectedSku()!.price))
+                      | storeCurrency) +
+                    ")"
+              }}
             </button>
           </div>
         } @else if (modalMode() === "history") {
@@ -763,6 +772,7 @@ import {
 export class StoreAdminInventoryListComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly commerceService = inject(CommerceAdminService);
+  readonly tenantContext = inject(TenantContextService);
 
   storeSlug = "";
   searchTerm = "";

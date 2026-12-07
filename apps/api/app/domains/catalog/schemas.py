@@ -114,7 +114,7 @@ class ProductBase(BaseModel):
     base_price: Decimal = Field(..., ge=0, alias="basePrice")
     compare_at_price: Optional[Decimal] = Field(None, ge=0, alias="compareAtPrice")
     cost_price: Optional[Decimal] = Field(None, ge=0, alias="costPrice")
-    currency: str = Field("USD", max_length=3)
+    currency: str = Field("INR", max_length=3)
     category_id: Optional[uuid.UUID] = Field(None, alias="categoryId")
     is_active: bool = Field(True, alias="isActive")
     is_featured: bool = Field(False, alias="isFeatured")
@@ -123,6 +123,7 @@ class ProductBase(BaseModel):
 
 
 class ProductCreate(ProductBase):
+    currency: Optional[str] = Field(None, max_length=3)
     variants: List[ProductVariantCreate] = []
     images: List[ProductImageCreate] = []
 

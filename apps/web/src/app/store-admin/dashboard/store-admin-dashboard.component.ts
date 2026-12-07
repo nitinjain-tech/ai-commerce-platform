@@ -5,11 +5,12 @@ import { AuthService } from '../../core/services/auth.service';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
 import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageHeaderComponent],
+  imports: [CommonModule, RouterLink, PageHeaderComponent, StoreCurrencyPipe],
   template: `
     <app-page-header
       [title]="'Store Administration: ' + storeSlug"
@@ -20,13 +21,13 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
       @if (overview(); as ov) {
         <div class="card metric-card">
           <span class="metric-label">30-Day Revenue</span>
-          <span class="metric-value">\${{ ov.grossRevenue | number:'1.2-2' }}</span>
-          <span class="metric-sub">{{ ov.ordersCount }} order(s) · AOV \${{ ov.averageOrderValue | number:'1.2-2' }}</span>
+          <span class="metric-value">{{ ov.grossRevenue | storeCurrency: ov.currency }}</span>
+          <span class="metric-sub">{{ ov.ordersCount }} order(s) · AOV {{ ov.averageOrderValue | storeCurrency: ov.currency }}</span>
         </div>
 
         <div class="card metric-card">
           <span class="metric-label">30-Day Gross Profit</span>
-          <span class="metric-value status-active">\${{ ov.grossProfit | number:'1.2-2' }}</span>
+          <span class="metric-value status-active">{{ ov.grossProfit | storeCurrency: ov.currency }}</span>
           <span class="metric-sub">Gross Margin: {{ ov.grossMarginPct }}%</span>
         </div>
 

@@ -4,11 +4,12 @@ import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
 import { StoreCustomer } from '../../core/models/commerce.models';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-customer-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -62,7 +63,7 @@ import { StoreCustomer } from '../../core/models/commerce.models';
                   <span class="role-badge">{{ c.role }}</span>
                 </td>
                 <td><strong>{{ c.ordersCount }}</strong></td>
-                <td><strong>\${{ c.totalSpent | number:'1.2-2' }}</strong></td>
+                <td><strong>{{ c.totalSpent | storeCurrency }}</strong></td>
                 <td>{{ c.lastOrderAt ? (c.lastOrderAt | date:'mediumDate') : '—' }}</td>
                 <td>{{ c.joinedAt ? (c.joinedAt | date:'mediumDate') : '—' }}</td>
               </tr>

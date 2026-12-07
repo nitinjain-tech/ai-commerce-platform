@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CartService } from '../../core/services/cart.service';
 import { Order } from '../../core/models/commerce.models';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-order-confirmation',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, StoreCurrencyPipe],
   template: `
     <div class="confirm-container">
       @if (isLoading()) {
@@ -31,12 +32,12 @@ import { Order } from '../../core/models/commerce.models';
                     <div class="item-name">{{ item.productName }}</div>
                     <div class="item-sub">{{ item.variantName }} ({{ item.sku }}) × {{ item.quantity }}</div>
                   </div>
-                  <div class="item-total">\${{ item.lineTotal | number:'1.2-2' }}</div>
+                  <div class="item-total">{{ item.lineTotal | storeCurrency: o.currency }}</div>
                 </div>
               }
               <div class="total-row">
                 <span>Total Paid</span>
-                <strong>\${{ o.totalAmount | number:'1.2-2' }}</strong>
+                <strong>{{ o.totalAmount | storeCurrency: o.currency }}</strong>
               </div>
             </div>
 

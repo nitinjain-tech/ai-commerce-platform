@@ -67,6 +67,7 @@ class StoreInsightItem(BaseModel):
 
 class StoreAnalyticsOverview(BaseModel):
     period_days: int = Field(..., alias="periodDays")
+    currency: str = "INR"
     gross_revenue: Decimal = Field(..., alias="grossRevenue")
     total_cogs: Decimal = Field(..., alias="totalCogs")
     gross_profit: Decimal = Field(..., alias="grossProfit")

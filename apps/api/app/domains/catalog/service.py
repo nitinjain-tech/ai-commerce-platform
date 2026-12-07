@@ -257,6 +257,18 @@ class CatalogService:
         if existing:
             raise ConflictError(detail=f"Product with slug '{data.slug}' already exists in this store.")
 
+        from app.core.currency import normalize_currency_code
+        from app.domains.tenants.models import Tenant
+
+        product_currency = data.currency
+        if not product_currency:
+            tenant_currency = (
+                await session.execute(select(Tenant.currency).where(Tenant.id == tenant_id))
+            ).scalar_one_or_none()
+            product_currency = normalize_currency_code(tenant_currency)
+        else:
+            product_currency = normalize_currency_code(product_currency)
+
         product = Product(
             tenant_id=tenant_id,
             category_id=data.category_id,
@@ -266,7 +278,7 @@ class CatalogService:
             base_price=data.base_price,
             compare_at_price=data.compare_at_price,
             cost_price=data.cost_price,
-            currency=data.currency,
+            currency=product_currency,
             is_active=data.is_active,
             is_featured=data.is_featured,
         )

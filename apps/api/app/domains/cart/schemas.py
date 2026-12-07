@@ -39,6 +39,6 @@ class CartRead(BaseModel):
     items: List[CartItemRead] = Field(default_factory=list)
     item_count: int = Field(0, alias="itemCount")
     subtotal: Decimal = Decimal("0.00")
-    currency: str = "USD"
+    currency: str = "INR"
 
     model_config = ConfigDict(populate_by_name=True)

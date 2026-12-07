@@ -9,6 +9,7 @@ import { PlatformSubscriptionOverview, PlatformTenantSubscriptionSummary } from 
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { SUPPORTED_CURRENCIES } from '../../shared/pipes/store-currency.pipe';
 
 type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
 
@@ -210,6 +211,15 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
                 <input type="text" class="form-control slug-control" formControlName="slug"
                   placeholder="green-leaf" />
               </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Store Currency *</label>
+              <select class="form-control" formControlName="currency">
+                @for (c of currencyOptions; track c.code) {
+                  <option [value]="c.code">{{ c.label }}</option>
+                }
+              </select>
             </div>
 
             <div class="form-group">
@@ -571,9 +581,12 @@ export class PlatformAdminDashboardComponent implements OnInit {
   readonly successMessage = signal<string>('');
   readonly modalError = signal<string>('');
 
+  readonly currencyOptions = SUPPORTED_CURRENCIES;
+
   createForm: FormGroup = this.fb.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
     slug: ['', [Validators.required, Validators.pattern(/^[a-z0-9-]+$/)]],
+    currency: ['INR', [Validators.required]],
     domain: [''],
   });
 
@@ -653,7 +666,7 @@ export class PlatformAdminDashboardComponent implements OnInit {
     this.modalMode.set(mode);
     this.modalError.set('');
     this.successMessage.set('');
-    this.createForm.reset();
+    this.createForm.reset({ currency: 'INR' });
   }
 
   openInviteModal(tenant: Tenant): void {

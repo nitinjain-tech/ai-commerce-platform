@@ -336,7 +336,7 @@ async def seed_analytics_demo(store_slug: str = "apex-athletics", reset: bool = 
                         base_price=p_spec["price"],
                         compare_at_price=p_spec["compare"],
                         cost_price=p_spec["cost"],
-                        currency=tenant.currency or "USD",
+                        currency=tenant.currency or "INR",
                         is_active=True,
                         is_featured=p_spec["featured"],
                     )
@@ -737,7 +737,7 @@ async def seed_analytics_demo(store_slug: str = "apex-athletics", reset: bool = 
                     shipping_address=shipping,
                     subtotal=subtotal,
                     total_amount=subtotal,
-                    currency=tenant.currency or "USD",
+                    currency=tenant.currency or "INR",
                     notes=spec["note"],
                     created_at=ts,
                     updated_at=ts,

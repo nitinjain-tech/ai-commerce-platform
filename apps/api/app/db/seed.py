@@ -113,7 +113,7 @@ async def seed_database():
             # 5. Seed Catalog Categories for Apex Athletics
             print("  📦 Seeding Catalog for Apex Athletics...")
             store1.description = "Premium performance apparel, running footwear, and athletic gear built for elite athletes."
-            store1.currency = "USD"
+            store1.currency = "INR"
             store1.logo_url = "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&auto=format&fit=crop"
 
             categories_data = [
@@ -231,7 +231,7 @@ async def seed_database():
                         description=p_info["desc"],
                         base_price=p_info["price"],
                         compare_at_price=p_info["compare"],
-                        currency="USD",
+                        currency="INR",
                         is_active=True,
                         is_featured=p_info["featured"],
                     )

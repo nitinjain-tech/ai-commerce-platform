@@ -15,7 +15,7 @@ export class CartService {
     items: [],
     itemCount: 0,
     subtotal: 0,
-    currency: 'USD',
+    currency: 'INR',
   });
   private readonly _isDrawerOpen = signal<boolean>(false);
   private readonly _isBusy = signal<boolean>(false);
@@ -136,7 +136,12 @@ export class CartService {
       .pipe(
         tap({
           next: () => {
-            this._cart.set({ items: [], itemCount: 0, subtotal: 0, currency: 'USD' });
+            this._cart.set({
+              items: [],
+              itemCount: 0,
+              subtotal: 0,
+              currency: this.tenantContext.currencyCode(),
+            });
             this._isBusy.set(false);
             this.closeDrawer();
           },

@@ -12,9 +12,14 @@ import {
   PlatformSubscriptionOverview,
   StoreAnalyticsOverview,
   StoreCustomer,
+  StoreSettingsUpdateRequest,
+  StoreStaffInviteRequest,
+  StoreStaffMember,
+  StoreStaffUpdateRequest,
   SubscriptionPlan,
   TenantSubscription,
 } from '../models/commerce.models';
+import { Tenant } from '../models/tenant.models';
 
 @Injectable({
   providedIn: 'root',
@@ -177,5 +182,36 @@ export class CommerceAdminService {
       `/api/v1/admin/stores/${storeSlug}/orders/offline-sale`,
       payload
     );
+  }
+
+  getStoreSettings(storeSlug: string): Observable<Tenant> {
+    return this.http.get<Tenant>(`/api/v1/admin/stores/${storeSlug}/settings`);
+  }
+
+  updateStoreSettings(storeSlug: string, payload: StoreSettingsUpdateRequest): Observable<Tenant> {
+    return this.http.patch<Tenant>(`/api/v1/admin/stores/${storeSlug}/settings`, payload);
+  }
+
+  listStoreStaff(storeSlug: string): Observable<StoreStaffMember[]> {
+    return this.http.get<StoreStaffMember[]>(`/api/v1/admin/stores/${storeSlug}/staff`);
+  }
+
+  inviteStoreStaff(storeSlug: string, payload: StoreStaffInviteRequest): Observable<StoreStaffMember> {
+    return this.http.post<StoreStaffMember>(`/api/v1/admin/stores/${storeSlug}/staff`, payload);
+  }
+
+  updateStoreStaff(
+    storeSlug: string,
+    userId: string,
+    payload: StoreStaffUpdateRequest
+  ): Observable<StoreStaffMember> {
+    return this.http.patch<StoreStaffMember>(
+      `/api/v1/admin/stores/${storeSlug}/staff/${userId}`,
+      payload
+    );
+  }
+
+  removeStoreStaff(storeSlug: string, userId: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/admin/stores/${storeSlug}/staff/${userId}`);
   }
 }

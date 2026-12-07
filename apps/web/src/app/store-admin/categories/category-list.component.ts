@@ -50,11 +50,21 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             @for (cat of categories(); track cat.id) {
               <tr>
                 <td>
-                  <img
-                    [src]="(cat.imageUrl || cat.image_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&auto=format&fit=crop') | mediaUrl"
-                    [alt]="cat.name"
-                    class="cat-thumb"
-                  />
+                  @if (cat.imageUrl || cat.image_url) {
+                    <img
+                      [src]="(cat.imageUrl || cat.image_url) | mediaUrl"
+                      [alt]="cat.name"
+                      class="cat-thumb"
+                    />
+                  } @else {
+                    <div class="cat-thumb cat-thumb-placeholder" title="No cover image">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                        <circle cx="9" cy="9" r="2" />
+                        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                      </svg>
+                    </div>
+                  }
                 </td>
                 <td>
                   <span class="cat-name">{{ cat.name }}</span>
@@ -235,6 +245,17 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       border-radius: 0.375rem;
       object-fit: cover;
       background: #f1f5f9;
+    }
+    .cat-thumb-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      border: 1px solid #e2e8f0;
+    }
+    .cat-thumb-placeholder svg {
+      width: 20px;
+      height: 20px;
     }
     .cat-name {
       font-weight: 600;

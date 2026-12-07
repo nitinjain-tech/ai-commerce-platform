@@ -7,11 +7,12 @@ import { TenantContextService } from '../../core/services/tenant-context.service
 import { CartService } from '../../core/services/cart.service';
 import { ProductDetail, ProductVariant } from '../../core/models/catalog.models';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe, StoreCurrencyPipe],
   template: `
     <div class="product-page-container">
       <nav class="breadcrumb">
@@ -38,11 +39,22 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
           <!-- Left Column: Image Gallery -->
           <div class="gallery-column">
             <div class="main-image-frame">
-              <img
-                [src]="(activeImage() || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&auto=format&fit=crop') | mediaUrl"
-                [alt]="product()?.name"
-                class="main-image"
-              />
+              @if (activeImage()) {
+                <img
+                  [src]="activeImage()! | mediaUrl"
+                  [alt]="product()?.name"
+                  class="main-image"
+                />
+              } @else {
+                <div class="main-image-placeholder" aria-label="No product image">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="placeholder-svg">
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                    <path d="m3.3 7 8.7 5 8.7-5" />
+                    <path d="M12 22V12" />
+                  </svg>
+                  <span>No product image uploaded</span>
+                </div>
+              }
             </div>
 
             @if (product()?.images && product()!.images.length > 1) {
@@ -70,10 +82,10 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             <h1 class="product-title">{{ product()?.name }}</h1>
 
             <div class="pricing-box">
-              <span class="current-price">\${{ effectivePrice() | number:'1.2-2' }}</span>
+              <span class="current-price">{{ effectivePrice() | storeCurrency: product()?.currency }}</span>
               @if (product()?.compareAtPrice || product()?.compare_at_price) {
                 <span class="compare-price">
-                  \${{ (product()?.compareAtPrice || product()?.compare_at_price) | number:'1.2-2' }}
+                  {{ (product()?.compareAtPrice || product()?.compare_at_price) | storeCurrency: product()?.currency }}
                 </span>
                 <span class="discount-badge">Sale</span>
               }
@@ -243,6 +255,23 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       width: 100%;
       height: 100%;
       object-fit: cover;
+    }
+    .main-image-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      background: #f1f5f9;
+      color: #94a3b8;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+    .main-image-placeholder .placeholder-svg {
+      width: 64px;
+      height: 64px;
     }
     .thumbnail-strip {
       display: flex;

@@ -6,11 +6,12 @@ import { CommerceAdminService } from '../../core/services/commerce-admin.service
 import { Order } from '../../core/models/commerce.models';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-customer-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageHeaderComponent, EmptyStateComponent],
+  imports: [CommonModule, RouterLink, PageHeaderComponent, EmptyStateComponent, StoreCurrencyPipe],
   template: `
     <app-page-header
       title="Customer Account Overview"
@@ -87,7 +88,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
               </div>
               <div class="membership-badge">
                 <span class="badge badge-primary">{{ order.status | uppercase }}</span>
-                <strong>\${{ order.totalAmount | number:'1.2-2' }}</strong>
+                <strong>{{ order.totalAmount | storeCurrency: order.currency }}</strong>
               </div>
             </div>
           }

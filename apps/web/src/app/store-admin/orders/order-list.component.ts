@@ -3,12 +3,14 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
+import { TenantContextService } from '../../core/services/tenant-context.service';
 import { InventorySkuItem, Order } from '../../core/models/commerce.models';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-order-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -79,7 +81,7 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
                   <div class="cust-email">{{ o.customerEmail }}</div>
                 </td>
                 <td>{{ o.items.length }} line(s)</td>
-                <td><strong>\${{ o.totalAmount | number:'1.2-2' }}</strong></td>
+                <td><strong>{{ o.totalAmount | storeCurrency: o.currency }}</strong></td>
                 <td>
                   <span class="status-pill" [attr.data-status]="o.status">
                     {{ o.status | uppercase }}
@@ -140,12 +142,12 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
                 <strong>{{ item.productName }}</strong>
                 <div class="cust-email">{{ item.variantName }} ({{ item.sku }}) × {{ item.quantity }}</div>
               </div>
-              <strong>\${{ item.lineTotal | number:'1.2-2' }}</strong>
+              <strong>{{ item.lineTotal | storeCurrency: o.currency }}</strong>
             </div>
           }
           <div class="total-row">
             <span>Total</span>
-            <strong>\${{ o.totalAmount | number:'1.2-2' }}</strong>
+            <strong>{{ o.totalAmount | storeCurrency: o.currency }}</strong>
           </div>
         </div>
       </div>
@@ -173,7 +175,7 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
               <option value="">-- Select SKU --</option>
               @for (sku of availableSkus(); track sku.variantId) {
                 <option [value]="sku.variantId" [disabled]="sku.inventoryQuantity <= 0">
-                  {{ sku.productName }} ({{ sku.variantName }} · {{ sku.sku }}) — {{ sku.inventoryQuantity }} in stock · \${{ sku.price }}
+                  {{ sku.productName }} ({{ sku.variantName }} · {{ sku.sku }}) — {{ sku.inventoryQuantity }} in stock · {{ sku.price | storeCurrency }}
                 </option>
               }
             </select>
@@ -185,7 +187,7 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
               <input type="number" min="1" [(ngModel)]="posQty" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;" />
             </div>
             <div>
-              <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Unit Price ($)</label>
+              <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Unit Price ({{ tenantContext.currencySymbol() }})</label>
               <input type="number" step="0.01" min="0" [(ngModel)]="posPrice" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;" />
             </div>
           </div>
@@ -364,6 +366,7 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
 export class StoreAdminOrderListComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly commerceService = inject(CommerceAdminService);
+  readonly tenantContext = inject(TenantContextService);
 
   storeSlug = '';
   searchTerm = '';

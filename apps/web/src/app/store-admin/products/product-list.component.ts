@@ -5,11 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-product-list',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -75,11 +76,21 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             @for (p of products(); track p.id) {
               <tr>
                 <td>
-                  <img
-                    [src]="(p.thumbnailUrl || p.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&auto=format&fit=crop') | mediaUrl"
-                    [alt]="p.name"
-                    class="table-thumb"
-                  />
+                  @if (p.thumbnailUrl || p.thumbnail_url) {
+                    <img
+                      [src]="(p.thumbnailUrl || p.thumbnail_url) | mediaUrl"
+                      [alt]="p.name"
+                      class="table-thumb"
+                    />
+                  } @else {
+                    <div class="table-thumb table-thumb-placeholder" title="No image uploaded">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                        <path d="m3.3 7 8.7 5 8.7-5" />
+                        <path d="M12 22V12" />
+                      </svg>
+                    </div>
+                  }
                 </td>
                 <td>
                   <div class="product-meta">
@@ -91,7 +102,7 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                   <span class="category-badge">{{ p.categoryName || p.category_name || 'Uncategorized' }}</span>
                 </td>
                 <td>
-                  <span class="price-val">\${{ (p.basePrice || p.base_price || 0) | number:'1.2-2' }}</span>
+                  <span class="price-val">{{ (p.basePrice || p.base_price || 0) | storeCurrency: p.currency }}</span>
                 </td>
                 <td>
                   <span
@@ -209,6 +220,17 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       border-radius: 0.375rem;
       object-fit: cover;
       background: #f1f5f9;
+    }
+    .table-thumb-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      border: 1px solid #e2e8f0;
+    }
+    .table-thumb-placeholder svg {
+      width: 22px;
+      height: 22px;
     }
     .product-meta {
       display: flex;

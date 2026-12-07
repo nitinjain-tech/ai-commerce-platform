@@ -44,7 +44,7 @@ class Order(Base, TimestampMixin, TenantMixin):
     shipping_address: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
-    currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     items: Mapped[List["OrderItem"]] = relationship(

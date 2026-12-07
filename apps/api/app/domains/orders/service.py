@@ -14,6 +14,7 @@ from app.domains.catalog.models import Product, ProductVariant
 from app.domains.inventory.service import InventoryService
 from app.domains.orders.models import Order, OrderItem
 from app.domains.orders.schemas import CheckoutRequest, OfflineSaleRequest
+from app.domains.tenants.models import Tenant
 
 
 def _generate_order_number(prefix: str = "ORD") -> str:
@@ -39,9 +40,12 @@ class OrderService:
         is_postgres = session.bind is not None and session.bind.dialect.name == "postgresql"
         order_number = _generate_order_number()
 
+        tenant_currency = (
+            await session.execute(select(Tenant.currency).where(Tenant.id == tenant_id))
+        ).scalar_one_or_none() or "INR"
         order_items_to_create: List[OrderItem] = []
         subtotal = Decimal("0.00")
-        currency = "USD"
+        currency = tenant_currency
 
         for ci in cart.items:
             stmt = (
@@ -68,7 +72,7 @@ class OrderService:
                     detail=f"Insufficient stock for '{product.name} - {variant.name}'. Available: {variant.inventory_quantity}."
                 )
 
-            currency = product.currency or "USD"
+            currency = tenant_currency or product.currency or "INR"
             unit_price = (
                 variant.price
                 if (variant.price is not None and variant.price > 0)
@@ -260,9 +264,12 @@ class OrderService:
         is_postgres = session.bind is not None and session.bind.dialect.name == "postgresql"
         order_number = _generate_order_number("POS")
 
+        tenant_currency = (
+            await session.execute(select(Tenant.currency).where(Tenant.id == tenant_id))
+        ).scalar_one_or_none() or "INR"
         order_items_to_create: List[OrderItem] = []
         subtotal = Decimal("0.00")
-        currency = "USD"
+        currency = tenant_currency
 
         for line in data.items:
             stmt = (
@@ -286,7 +293,7 @@ class OrderService:
                     detail=f"Insufficient stock for '{product.name} ({variant.sku})'. Available: {variant.inventory_quantity}."
                 )
 
-            currency = product.currency or "USD"
+            currency = tenant_currency or product.currency or "INR"
             unit_price = (
                 line.unit_price_override
                 if line.unit_price_override is not None

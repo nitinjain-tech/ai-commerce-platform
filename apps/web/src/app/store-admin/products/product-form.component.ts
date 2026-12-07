@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from "@angular/core";
+import { Component, OnInit, effect, inject, signal } from "@angular/core";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { CommonModule } from "@angular/common";
 import {
@@ -10,6 +10,7 @@ import {
   FormArray,
 } from "@angular/forms";
 import { CatalogService } from "../../core/services/catalog.service";
+import { TenantContextService } from "../../core/services/tenant-context.service";
 import {
   Category,
   ProductCreateRequest,
@@ -151,7 +152,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                   <tr>
                     <th>SKU *</th>
                     <th>Variant Name *</th>
-                    <th>Price Override</th>
+                    <th>Price Override ({{ tenantContext.currencySymbol() }})</th>
                     <th>Stock Qty *</th>
                     <th style="width: 40px;"></th>
                   </tr>
@@ -329,7 +330,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
             <div class="form-group">
               <label class="form-label" for="basePrice">Base Price *</label>
               <div class="price-input-wrapper">
-                <span class="currency-prefix">$</span>
+                <span class="currency-prefix">{{ tenantContext.currencySymbol() }}</span>
                 <input
                   id="basePrice"
                   type="number"
@@ -353,7 +354,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                 >Compare-At Price</label
               >
               <div class="price-input-wrapper">
-                <span class="currency-prefix">$</span>
+                <span class="currency-prefix">{{ tenantContext.currencySymbol() }}</span>
                 <input
                   id="compareAtPrice"
                   type="number"
@@ -371,7 +372,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
             <div class="form-group">
               <label class="form-label" for="costPrice">Cost Price (COGS)</label>
               <div class="price-input-wrapper">
-                <span class="currency-prefix">$</span>
+                <span class="currency-prefix">{{ tenantContext.currencySymbol() }}</span>
                 <input
                   id="costPrice"
                   type="number"
@@ -396,7 +397,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                 type="text"
                 class="form-control"
                 formControlName="currency"
-                placeholder="USD"
+                [placeholder]="tenantContext.currencyCode()"
               />
             </div>
           </div>
@@ -697,6 +698,7 @@ export class StoreAdminProductFormComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly catalogService = inject(CatalogService);
+  readonly tenantContext = inject(TenantContextService);
 
   storeSlug = "";
   productId: string | null = null;
@@ -715,11 +717,19 @@ export class StoreAdminProductFormComponent implements OnInit {
     basePrice: [0, [Validators.required, Validators.min(0)]],
     compareAtPrice: [null],
     costPrice: [null, [Validators.min(0)]],
-    currency: ["USD"],
+    currency: [this.tenantContext.currencyCode()],
     categoryId: [null],
     isActive: [true],
     isFeatured: [false],
     variants: this.fb.array([]),
+  });
+
+  private readonly _syncCurrencyEffect = effect(() => {
+    const storeCurrency = this.tenantContext.currencyCode();
+    const ctrl = this.form.get("currency");
+    if (!this.isEditMode() && ctrl && !ctrl.dirty) {
+      ctrl.setValue(storeCurrency, { emitEvent: false });
+    }
   });
 
   get variantsArray(): FormArray {
@@ -740,6 +750,7 @@ export class StoreAdminProductFormComponent implements OnInit {
     if (this.productId) {
       this.loadExistingProduct(this.productId);
     } else {
+      this.form.patchValue({ currency: this.tenantContext.currencyCode() });
       // Default: 1 unique default variant row
       this.addVariantRow(this.generateDefaultSku(), "Standard", 0);
     }
