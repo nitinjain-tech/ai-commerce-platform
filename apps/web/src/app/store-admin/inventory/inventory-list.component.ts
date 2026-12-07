@@ -3,17 +3,19 @@ import { CommonModule } from "@angular/common";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { CommerceAdminService } from "../../core/services/commerce-admin.service";
+import { TenantContextService } from "../../core/services/tenant-context.service";
 import {
   InventoryImportResult,
   InventoryMovement,
   InventorySkuItem,
   InventorySummary,
 } from "../../core/models/commerce.models";
+import { StoreCurrencyPipe } from "../../shared/pipes/store-currency.pipe";
 
 @Component({
   selector: "app-store-admin-inventory-list",
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -24,6 +26,14 @@ import {
         </p>
       </div>
       <div class="header-actions">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          (click)="downloadSampleCsv()"
+          title="Download a ready-to-edit CSV template with your store SKUs"
+        >
+          📄 Sample CSV
+        </button>
         <button type="button" class="btn btn-secondary" (click)="exportCsv()">
           ⬆ Export CSV
         </button>
@@ -118,6 +128,11 @@ import {
       />
     </div>
 
+    <div class="csv-hint">
+      <strong>CSV Import Tip:</strong> Download <code>📄 Sample CSV</code> to edit your SKUs.
+      Use <code>type=restock</code> (+qty), <code>type=sale</code> (-qty, logs POS order &amp; profit), or <code>type=damage</code> / <code>manual_adjustment</code>.
+    </div>
+
     <!-- Inventory Table -->
     <div class="card table-card">
       @if (isLoading()) {
@@ -150,7 +165,7 @@ import {
                 <td>
                   <code class="sku-code">{{ item.sku }}</code>
                 </td>
-                <td>\${{ item.price | number: "1.2-2" }}</td>
+                <td>{{ item.price | storeCurrency }}</td>
                 <td>
                   <strong>{{ item.inventoryQuantity }}</strong>
                 </td>
@@ -176,6 +191,15 @@ import {
                     <button
                       type="button"
                       class="btn btn-primary btn-xs"
+                      [disabled]="item.inventoryQuantity <= 0"
+                      (click)="openOfflineSaleModal(item)"
+                      title="Record an offline / in-store counter sale"
+                    >
+                      🧾 Sold Offline
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-xs"
                       (click)="openAdjustModal(item)"
                     >
                       ± Adjust
@@ -270,6 +294,79 @@ import {
               {{ isSaving() ? "Saving..." : "Apply Adjustment" }}
             </button>
           </div>
+        } @else if (modalMode() === "offline-sale") {
+          <div class="modal-header">
+            <h3>Record Offline Sale — {{ selectedSku()!.sku }}</h3>
+            <button type="button" class="close-btn" (click)="closeModals()">✕</button>
+          </div>
+          <p class="modal-sub">
+            {{ selectedSku()!.productName }} ({{ selectedSku()!.variantName }}) · In Stock:
+            <strong>{{ selectedSku()!.inventoryQuantity }}</strong>
+          </p>
+
+          @if (modalError()) {
+            <div class="alert-error">{{ modalError() }}</div>
+          }
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Quantity Sold *</label>
+              <input
+                type="number"
+                min="1"
+                [max]="selectedSku()!.inventoryQuantity"
+                [(ngModel)]="offlineQty"
+              />
+            </div>
+            <div class="form-group">
+              <label>Sale Unit Price ({{ tenantContext.currencySymbol() }})</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                [(ngModel)]="offlinePrice"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Customer Name</label>
+            <input
+              type="text"
+              [(ngModel)]="offlineCustomerName"
+              placeholder="Walk-in Customer"
+            />
+          </div>
+
+          <div class="form-group">
+            <label>Payment / Counter Note</label>
+            <input
+              type="text"
+              [(ngModel)]="offlineNote"
+              placeholder="e.g. Cash counter sale"
+            />
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" (click)="closeModals()">
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="isSaving() || offlineQty < 1"
+              (click)="submitOfflineSale()"
+            >
+              {{
+                isSaving()
+                  ? "Recording..."
+                  : "Complete Sale (" +
+                    ((offlineQty * (offlinePrice ?? selectedSku()!.price))
+                      | storeCurrency) +
+                    ")"
+              }}
+            </button>
+          </div>
         } @else if (modalMode() === "history") {
           <div class="modal-header">
             <h3>Stock Ledger — {{ selectedSku()!.sku }}</h3>
@@ -326,6 +423,8 @@ import {
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
         margin-bottom: 1.5rem;
       }
       .page-title {
@@ -340,7 +439,7 @@ import {
       }
       .kpi-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
         gap: 1rem;
         margin-bottom: 1.25rem;
       }
@@ -383,6 +482,7 @@ import {
       }
       .filter-tabs {
         display: flex;
+        flex-wrap: wrap;
         gap: 0.5rem;
       }
       .tab-btn {
@@ -404,7 +504,9 @@ import {
         padding: 0.45rem 0.75rem;
         border: 1px solid #cbd5e1;
         border-radius: 0.5rem;
-        min-width: 260px;
+        min-width: 240px;
+        flex: 1;
+        max-width: 320px;
         font-size: 0.875rem;
       }
       .table-card {
@@ -412,9 +514,11 @@ import {
         border: 1px solid #e2e8f0;
         border-radius: 0.75rem;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
       }
       .data-table {
         width: 100%;
+        min-width: 680px;
         border-collapse: collapse;
       }
       .data-table th,
@@ -630,12 +734,45 @@ import {
         color: #1d4ed8;
         text-decoration: none;
       }
+      .csv-hint {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.5rem;
+        padding: 0.55rem 0.9rem;
+        font-size: 0.78rem;
+        color: #475569;
+        margin-bottom: 1rem;
+      }
+      .csv-hint code {
+        background: #e2e8f0;
+        padding: 0.1rem 0.35rem;
+        border-radius: 0.25rem;
+        font-size: 0.74rem;
+      }
+      @media (max-width: 640px) {
+        .search-input {
+          min-width: 0;
+          max-width: 100%;
+          width: 100%;
+        }
+        .form-row {
+          grid-template-columns: 1fr;
+        }
+        .modal-dialog {
+          padding: 1.15rem;
+        }
+        .csv-banner {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+      }
     `,
   ],
 })
 export class StoreAdminInventoryListComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly commerceService = inject(CommerceAdminService);
+  readonly tenantContext = inject(TenantContextService);
 
   storeSlug = "";
   searchTerm = "";
@@ -645,7 +782,7 @@ export class StoreAdminInventoryListComponent implements OnInit {
   readonly isLoading = signal(true);
 
   readonly selectedSku = signal<InventorySkuItem | null>(null);
-  readonly modalMode = signal<"adjust" | "history">("adjust");
+  readonly modalMode = signal<"adjust" | "history" | "offline-sale">("adjust");
   readonly movements = signal<InventoryMovement[]>([]);
   readonly movementsLoading = signal(false);
   readonly isSaving = signal(false);
@@ -657,6 +794,11 @@ export class StoreAdminInventoryListComponent implements OnInit {
   adjustDelta = 10;
   adjustThreshold = 5;
   adjustNote = "";
+
+  offlineQty = 1;
+  offlinePrice: number | null = null;
+  offlineCustomerName = "Walk-in Customer";
+  offlineNote = "Offline / in-store sale";
 
   ngOnInit(): void {
     this.storeSlug =
@@ -691,6 +833,50 @@ export class StoreAdminInventoryListComponent implements OnInit {
     this.adjustDelta = 10;
     this.adjustThreshold = item.lowStockThreshold;
     this.adjustNote = "";
+  }
+
+  openOfflineSaleModal(item: InventorySkuItem): void {
+    this.selectedSku.set(item);
+    this.modalMode.set("offline-sale");
+    this.modalError.set(null);
+    this.offlineQty = 1;
+    this.offlinePrice = item.price;
+    this.offlineCustomerName = "Walk-in Customer";
+    this.offlineNote = "Offline / in-store sale";
+  }
+
+  submitOfflineSale(): void {
+    const sku = this.selectedSku();
+    if (!sku) return;
+    this.isSaving.set(true);
+    this.modalError.set(null);
+
+    this.commerceService
+      .recordOfflineSale(this.storeSlug, {
+        customerName: this.offlineCustomerName.trim() || "Walk-in Customer",
+        items: [
+          {
+            variantId: sku.variantId,
+            quantity: this.offlineQty,
+            unitPriceOverride: this.offlinePrice,
+          },
+        ],
+        note: this.offlineNote || undefined,
+      })
+      .subscribe({
+        next: (order) => {
+          this.isSaving.set(false);
+          this.closeModals();
+          this.csvMessage.set(
+            `✓ Recorded offline sale ${order.orderNumber} (${this.offlineQty}x ${sku.sku}) — Inventory & Analytics updated!`
+          );
+          this.loadInventory();
+        },
+        error: (err) => {
+          this.isSaving.set(false);
+          this.modalError.set(err?.error?.detail || "Failed to record offline sale.");
+        },
+      });
   }
 
   openHistoryModal(item: InventorySkuItem): void {
@@ -745,6 +931,24 @@ export class StoreAdminInventoryListComponent implements OnInit {
       });
   }
 
+  downloadSampleCsv(): void {
+    this.csvMessage.set(null);
+    this.csvError.set(null);
+    this.commerceService.downloadSampleInventoryCsv(this.storeSlug).subscribe({
+      next: (blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${this.storeSlug}-sample-import.csv`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+      },
+      error: (err) => {
+        this.csvError.set(err?.error?.detail || "Failed to download sample CSV.");
+      },
+    });
+  }
+
   exportCsv(): void {
     this.csvMessage.set(null);
     this.csvError.set(null);
@@ -773,9 +977,12 @@ export class StoreAdminInventoryListComponent implements OnInit {
     this.csvError.set(null);
     this.commerceService.importInventoryCsv(this.storeSlug, file).subscribe({
       next: (res: InventoryImportResult) => {
+        const salesNote = res.salesRecordedCount
+          ? `, ${res.salesRecordedCount} offline sale(s) logged in Orders & Analytics`
+          : "";
         const errSuffix = res.errors.length ? ` (${res.errors[0]})` : "";
         this.csvMessage.set(
-          `✓ CSV Import complete: ${res.updatedCount} SKU(s) updated, ${res.skippedCount} skipped.${errSuffix}`,
+          `✓ CSV Import complete: ${res.updatedCount} row(s) applied${salesNote}, ${res.skippedCount} skipped.${errSuffix}`,
         );
         this.loadInventory();
       },

@@ -69,7 +69,11 @@ class CartService:
         return cart
 
     @staticmethod
-    def to_cart_read(cart: Optional[Cart], session_token: Optional[str] = None) -> CartRead:
+    def to_cart_read(
+        cart: Optional[Cart],
+        session_token: Optional[str] = None,
+        default_currency: str = "INR",
+    ) -> CartRead:
         if not cart:
             return CartRead(
                 id=None,
@@ -77,20 +81,20 @@ class CartService:
                 items=[],
                 item_count=0,
                 subtotal=Decimal("0.00"),
-                currency="USD",
+                currency=default_currency,
             )
 
         items_read: list[CartItemRead] = []
         subtotal = Decimal("0.00")
         item_count = 0
-        currency = "USD"
+        currency = default_currency
 
         for ci in cart.items:
             product = ci.product
             variant = ci.variant
             if not product or not variant:
                 continue
-            currency = product.currency or "USD"
+            currency = product.currency or default_currency
             unit_price = (
                 variant.price
                 if (variant.price is not None and variant.price > 0)

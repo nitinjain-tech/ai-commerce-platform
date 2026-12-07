@@ -64,6 +64,7 @@ class InventoryMovementRead(BaseModel):
 
 class InventoryImportResult(BaseModel):
     updated_count: int = Field(..., alias="updatedCount")
+    sales_recorded_count: int = Field(0, alias="salesRecordedCount")
     skipped_count: int = Field(..., alias="skippedCount")
     errors: List[str] = Field(default_factory=list)
 

@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { CartService } from '../../core/services/cart.service';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-cart-drawer',
   standalone: true,
-  imports: [CommonModule, RouterLink, MediaUrlPipe],
+  imports: [CommonModule, RouterLink, MediaUrlPipe, StoreCurrencyPipe],
   template: `
     @if (cartService.isDrawerOpen()) {
       <div class="drawer-backdrop" (click)="cartService.closeDrawer()"></div>
@@ -33,11 +34,21 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             <div class="cart-items-list">
               @for (item of cartService.cart().items; track item.id) {
                 <div class="cart-item">
-                  <img
-                    [src]="(item.thumbnailUrl || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=200&auto=format&fit=crop') | mediaUrl"
-                    [alt]="item.productName"
-                    class="item-thumb"
-                  />
+                  @if (item.thumbnailUrl) {
+                    <img
+                      [src]="item.thumbnailUrl | mediaUrl"
+                      [alt]="item.productName"
+                      class="item-thumb"
+                    />
+                  } @else {
+                    <div class="item-thumb item-thumb-placeholder" aria-label="No image">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                        <path d="m3.3 7 8.7 5 8.7-5" />
+                        <path d="M12 22V12" />
+                      </svg>
+                    </div>
+                  }
                   <div class="item-info">
                     <a
                       [routerLink]="['/products', item.productSlug]"
@@ -65,7 +76,7 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                           +
                         </button>
                       </div>
-                      <span class="item-price">\${{ item.lineTotal | number:'1.2-2' }}</span>
+                      <span class="item-price">{{ item.lineTotal | storeCurrency: cartService.cart().currency }}</span>
                     </div>
                   </div>
                   <button
@@ -87,7 +98,7 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
           <div class="drawer-footer">
             <div class="subtotal-row">
               <span>Subtotal</span>
-              <strong>\${{ cartService.subtotal() | number:'1.2-2' }}</strong>
+              <strong>{{ cartService.subtotal() | storeCurrency: cartService.cart().currency }}</strong>
             </div>
             <button
               type="button"
@@ -181,6 +192,18 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       object-fit: cover;
       background: #f8fafc;
       border: 1px solid #e2e8f0;
+      flex-shrink: 0;
+    }
+    .item-thumb-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f1f5f9;
+      color: #94a3b8;
+    }
+    .item-thumb-placeholder svg {
+      width: 28px;
+      height: 28px;
     }
     .item-info {
       flex: 1;
@@ -214,10 +237,18 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
     .qty-stepper button {
       background: #f8fafc;
       border: none;
-      width: 26px;
-      height: 26px;
+      width: 32px;
+      height: 32px;
       cursor: pointer;
       font-weight: 700;
+    }
+    @media (max-width: 480px) {
+      .drawer-header,
+      .drawer-body,
+      .drawer-footer {
+        padding-left: 1rem;
+        padding-right: 1rem;
+      }
     }
     .qty-stepper span {
       padding: 0 0.5rem;

@@ -8,6 +8,7 @@ from typing import Dict, List
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.currency import format_currency
 from app.db.rls import set_tenant_rls_context
 from app.domains.analytics.schemas import (
     AnalyticsTrendPoint,
@@ -19,6 +20,7 @@ from app.domains.analytics.schemas import (
 )
 from app.domains.catalog.models import Product, ProductVariant
 from app.domains.orders.models import Order
+from app.domains.tenants.models import Tenant
 
 
 class AnalyticsService:
@@ -29,6 +31,9 @@ class AnalyticsService:
         period_days: int = 30,
     ) -> StoreAnalyticsOverview:
         await set_tenant_rls_context(session, tenant_id=tenant_id)
+        store_currency = (
+            await session.execute(select(Tenant.currency).where(Tenant.id == tenant_id))
+        ).scalar_one_or_none() or "INR"
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(days=period_days)
 
@@ -270,7 +275,7 @@ class AnalyticsService:
                 StoreInsightItem(
                     category="cashflow",
                     severity="warning",
-                    title=f"${tied_total:,.2f} tied up in {len(slow_moving_skus)} slow-moving SKU(s)",
+                    title=f"{format_currency(tied_total, store_currency)} tied up in {len(slow_moving_skus)} slow-moving SKU(s)",
                     description=(
                         f"'{slow_moving_skus[0].product_name}' had 0 sales in the last {period_days} days. "
                         "Consider a bundle or promotional markdown to free working capital."
@@ -286,7 +291,7 @@ class AnalyticsService:
                     severity="positive",
                     title=f"Top profit driver: {leader.product_name} ({leader.margin_pct}% margin)",
                     description=(
-                        f"Generated ${leader.gross_profit:,.2f} gross profit across "
+                        f"Generated {format_currency(leader.gross_profit, store_currency)} gross profit across "
                         f"{leader.units_sold} unit(s) sold."
                     ),
                 )
@@ -317,6 +322,7 @@ class AnalyticsService:
 
         return StoreAnalyticsOverview(
             period_days=period_days,
+            currency=store_currency,
             gross_revenue=gross_revenue.quantize(Decimal("0.01")),
             total_cogs=total_cogs.quantize(Decimal("0.01")),
             gross_profit=gross_profit.quantize(Decimal("0.01")),

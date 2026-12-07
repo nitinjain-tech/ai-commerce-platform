@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
@@ -15,19 +15,39 @@ import { CommonModule } from '@angular/common';
       <header class="navbar">
         <div class="nav-container">
           <div class="logo-wrapper">
-            <a routerLink="/" class="logo">
+            <a routerLink="/" class="logo" (click)="closeMobileMenu()">
               <span class="logo-badge">🛒</span>
-              <span>{{ tenantContext.currentTenant()?.name || 'Commerce Platform' }}</span>
+              <span class="logo-text">{{ tenantContext.currentTenant()?.name || 'Commerce Platform' }}</span>
             </a>
             <button type="button" class="switch-store-btn" (click)="promptSwitchStore()" title="Switch active store">
-              ⇄ Switch Store
+              ⇄ Switch
             </button>
           </div>
 
-          <nav class="nav-links">
-            <a routerLink="/" class="nav-link">Home</a>
-
+          <div class="mobile-header-actions">
             <button type="button" class="cart-nav-btn" (click)="cartService.openDrawer()">
+              🛒
+              <span class="cart-btn-label">Cart</span>
+              @if (cartService.itemCount() > 0) {
+                <span class="cart-badge">{{ cartService.itemCount() }}</span>
+              }
+            </button>
+
+            <button
+              type="button"
+              class="mobile-menu-toggle"
+              (click)="toggleMobileMenu()"
+              [attr.aria-expanded]="mobileMenuOpen()"
+              aria-label="Toggle navigation menu"
+            >
+              {{ mobileMenuOpen() ? '✕' : '☰' }}
+            </button>
+          </div>
+
+          <nav class="nav-links" [class.mobile-open]="mobileMenuOpen()">
+            <a routerLink="/" class="nav-link" (click)="closeMobileMenu()">Home</a>
+
+            <button type="button" class="cart-nav-btn desktop-cart-btn" (click)="cartService.openDrawer()">
               🛒 Cart
               @if (cartService.itemCount() > 0) {
                 <span class="cart-badge">{{ cartService.itemCount() }}</span>
@@ -35,19 +55,19 @@ import { CommonModule } from '@angular/common';
             </button>
             
             @if (authService.isAuthenticated()) {
-              <a routerLink="/account" class="nav-link">Account</a>
+              <a routerLink="/account" class="nav-link" (click)="closeMobileMenu()">Account</a>
 
               @if (authService.isPlatformAdmin()) {
-                <a routerLink="/platform" class="badge badge-primary">Platform Admin</a>
+                <a routerLink="/platform" class="badge badge-primary" (click)="closeMobileMenu()">Platform Admin</a>
               }
 
               <div class="user-menu">
                 <span class="user-name">{{ authService.currentUser()?.displayName }}</span>
-                <button class="btn btn-secondary btn-sm" (click)="authService.logout().subscribe()">Sign Out</button>
+                <button class="btn btn-secondary btn-sm" (click)="closeMobileMenu(); authService.logout().subscribe()">Sign Out</button>
               </div>
             } @else {
-              <a routerLink="/login" class="nav-link">Sign In</a>
-              <a routerLink="/register" class="btn btn-primary btn-sm">Register</a>
+              <a routerLink="/login" class="nav-link" (click)="closeMobileMenu()">Sign In</a>
+              <a routerLink="/register" class="btn btn-primary btn-sm" (click)="closeMobileMenu()">Register</a>
             }
           </nav>
         </div>
@@ -103,15 +123,20 @@ import { CommonModule } from '@angular/common';
     .nav-container {
       max-width: 1200px;
       margin: 0 auto;
-      padding: 1rem 1.5rem;
+      padding: 0.875rem 1.5rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 0.75rem;
+      position: relative;
+      flex-wrap: wrap;
     }
     .logo-wrapper {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
+      gap: 0.65rem;
+      min-width: 0;
+      flex: 1;
     }
     .switch-store-btn {
       background: #f1f5f9;
@@ -122,6 +147,7 @@ import { CommonModule } from '@angular/common';
       padding: 0.25rem 0.5rem;
       border-radius: 9999px;
       cursor: pointer;
+      white-space: nowrap;
       transition: all 0.15s ease;
     }
     .switch-store-btn:hover {
@@ -136,9 +162,34 @@ import { CommonModule } from '@angular/common';
       font-size: 1.125rem;
       color: var(--text-main);
       text-decoration: none;
+      min-width: 0;
+    }
+    .logo-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .logo-badge {
       font-size: 1.25rem;
+      flex-shrink: 0;
+    }
+    .mobile-header-actions {
+      display: none;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+    .mobile-menu-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-main);
+      font-size: 1.125rem;
     }
     .nav-links {
       display: flex;
@@ -191,12 +242,66 @@ import { CommonModule } from '@angular/common';
       font-size: 0.8125rem;
       color: var(--text-muted);
     }
+    @media (max-width: 768px) {
+      .nav-container {
+        padding: 0.75rem 1rem;
+      }
+      .mobile-header-actions {
+        display: flex;
+      }
+      .desktop-cart-btn {
+        display: none;
+      }
+      .nav-links {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid var(--border);
+      }
+      .nav-links.mobile-open {
+        display: flex;
+      }
+      .nav-link {
+        padding: 0.35rem 0;
+        font-size: 0.95rem;
+      }
+      .user-menu {
+        border-left: none;
+        padding-left: 0;
+        border-top: 1px solid var(--border);
+        padding-top: 0.75rem;
+        justify-content: space-between;
+      }
+      .main-content {
+        padding: 1.25rem 1rem;
+      }
+    }
+    @media (max-width: 420px) {
+      .cart-btn-label {
+        display: none;
+      }
+      .logo {
+        font-size: 1rem;
+      }
+    }
   `]
 })
 export class StorefrontLayoutComponent implements OnInit {
   readonly authService = inject(AuthService);
   readonly tenantContext = inject(TenantContextService);
   readonly cartService = inject(CartService);
+  readonly mobileMenuOpen = signal(false);
+
+  toggleMobileMenu(): void {
+    this.mobileMenuOpen.update((v) => !v);
+  }
+
+  closeMobileMenu(): void {
+    this.mobileMenuOpen.set(false);
+  }
 
   ngOnInit(): void {
     this.tenantContext.loadCurrentTenant().subscribe(() => {

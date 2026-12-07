@@ -133,7 +133,7 @@ class Product(Base, TimestampMixin, TenantMixin):
     )
     currency: Mapped[str] = mapped_column(
         String(3),
-        default="USD",
+        default="INR",
         nullable=False,
     )
     is_active: Mapped[bool] = mapped_column(

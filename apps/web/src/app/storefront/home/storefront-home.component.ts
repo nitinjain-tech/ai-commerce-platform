@@ -7,11 +7,12 @@ import { TenantContextService } from '../../core/services/tenant-context.service
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-storefront-home',
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe],
+  imports: [RouterLink, CommonModule, FormsModule, MediaUrlPipe, StoreCurrencyPipe],
   template: `
     <!-- Storefront Hero Banner -->
     <section class="store-hero">
@@ -134,12 +135,23 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
           @for (prod of products(); track prod.id) {
             <a [routerLink]="['/products', prod.slug]" class="product-card">
               <div class="product-img-wrapper">
-                <img
-                  [src]="(prod.thumbnailUrl || prod.thumbnail_url || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop') | mediaUrl"
-                  [alt]="prod.name"
-                  class="product-img"
-                  loading="lazy"
-                />
+                @if (prod.thumbnailUrl || prod.thumbnail_url) {
+                  <img
+                    [src]="(prod.thumbnailUrl || prod.thumbnail_url) | mediaUrl"
+                    [alt]="prod.name"
+                    class="product-img"
+                    loading="lazy"
+                  />
+                } @else {
+                  <div class="product-img-placeholder" aria-label="No product image">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="placeholder-svg">
+                      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                      <path d="m3.3 7 8.7 5 8.7-5" />
+                      <path d="M12 22V12" />
+                    </svg>
+                    <span class="placeholder-txt">No image</span>
+                  </div>
+                }
                 @if (prod.isFeatured || prod.is_featured) {
                   <span class="badge-featured">Featured</span>
                 }
@@ -152,10 +164,10 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
                 <h3 class="product-name">{{ prod.name }}</h3>
 
                 <div class="product-pricing">
-                  <span class="price">\${{ (prod.basePrice || prod.base_price || 0) | number:'1.2-2' }}</span>
+                  <span class="price">{{ (prod.basePrice || prod.base_price || 0) | storeCurrency: prod.currency }}</span>
                   @if (prod.compareAtPrice || prod.compare_at_price) {
                     <span class="compare-price">
-                      \${{ (prod.compareAtPrice || prod.compare_at_price) | number:'1.2-2' }}
+                      {{ (prod.compareAtPrice || prod.compare_at_price) | storeCurrency: prod.currency }}
                     </span>
                   }
                 </div>
@@ -345,8 +357,45 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
     .products-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
       gap: 1.75rem;
+    }
+    @media (max-width: 640px) {
+      .store-hero {
+        padding: 1.5rem 1.15rem;
+        margin-bottom: 1.5rem;
+      }
+      .store-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.85rem;
+      }
+      .store-logo {
+        width: 56px;
+        height: 56px;
+      }
+      .store-title {
+        font-size: 1.45rem;
+      }
+      .demo-login-callout, .auth-welcome-callout {
+        min-width: 0;
+        width: 100%;
+      }
+      .catalog-header {
+        gap: 0.85rem;
+        margin-bottom: 1.25rem;
+      }
+      .category-tabs {
+        width: 100%;
+      }
+      .search-box {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+      }
+      .products-grid {
+        gap: 1rem;
+      }
     }
     .product-card {
       background: #ffffff;
@@ -376,6 +425,26 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       height: 100%;
       object-fit: cover;
       transition: transform 0.3s ease;
+    }
+    .product-img-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      background: #f1f5f9;
+      color: #94a3b8;
+    }
+    .placeholder-svg {
+      width: 48px;
+      height: 48px;
+    }
+    .placeholder-txt {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
     }
     .product-card:hover .product-img {
       transform: scale(1.04);

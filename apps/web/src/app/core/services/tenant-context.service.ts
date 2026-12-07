@@ -1,7 +1,8 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Tenant } from '../models/tenant.models';
 import { Observable, tap, catchError, of } from 'rxjs';
+import { resolveCurrencySymbol } from '../../shared/pipes/store-currency.pipe';
 
 @Injectable({
   providedIn: 'root'
@@ -11,6 +12,8 @@ export class TenantContextService {
   
   private readonly _currentTenant = signal<Tenant | null>(null);
   readonly currentTenant = this._currentTenant.asReadonly();
+  readonly currencyCode = computed(() => (this._currentTenant()?.currency || 'INR').toUpperCase());
+  readonly currencySymbol = computed(() => resolveCurrencySymbol(this.currencyCode()));
 
   private readonly _activeStoreSlug = signal<string>(this.determineInitialSlug());
   readonly activeStoreSlug = this._activeStoreSlug.asReadonly();

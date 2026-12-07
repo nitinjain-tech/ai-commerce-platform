@@ -42,7 +42,7 @@ class Tenant(Base, TimestampMixin):
     )
     currency: Mapped[str] = mapped_column(
         String(3),
-        default="USD",
+        default="INR",
         nullable=False,
     )
     logo_url: Mapped[Optional[str]] = mapped_column(

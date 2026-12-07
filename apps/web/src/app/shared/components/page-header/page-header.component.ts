@@ -23,7 +23,8 @@ import { CommonModule } from '@angular/common';
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      margin-bottom: 2rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.5rem;
       gap: 1rem;
     }
     .header-title {
@@ -40,7 +41,17 @@ import { CommonModule } from '@angular/common';
     .header-actions {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 0.75rem;
+    }
+    @media (max-width: 640px) {
+      .header-container {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .header-title {
+        font-size: 1.3rem;
+      }
     }
   `]
 })

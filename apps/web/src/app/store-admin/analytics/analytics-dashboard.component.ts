@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
 import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-analytics',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -38,20 +39,20 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
         <div class="kpi-grid">
           <div class="card kpi-card">
             <span class="kpi-label">Gross Revenue ({{ a.periodDays }}d)</span>
-            <strong class="kpi-value">\${{ a.grossRevenue | number:'1.2-2' }}</strong>
-            <span class="kpi-sub">{{ a.ordersCount }} order(s) · AOV \${{ a.averageOrderValue | number:'1.2-2' }}</span>
+            <strong class="kpi-value">{{ a.grossRevenue | storeCurrency: a.currency }}</strong>
+            <span class="kpi-sub">{{ a.ordersCount }} order(s) · AOV {{ a.averageOrderValue | storeCurrency: a.currency }}</span>
           </div>
 
           <div class="card kpi-card kpi-profit">
             <span class="kpi-label">Gross Profit</span>
-            <strong class="kpi-value profit-val">\${{ a.grossProfit | number:'1.2-2' }}</strong>
-            <span class="kpi-sub">Margin: <strong>{{ a.grossMarginPct }}%</strong> (COGS \${{ a.totalCogs | number:'1.2-2' }})</span>
+            <strong class="kpi-value profit-val">{{ a.grossProfit | storeCurrency: a.currency }}</strong>
+            <span class="kpi-sub">Margin: <strong>{{ a.grossMarginPct }}%</strong> (COGS {{ a.totalCogs | storeCurrency: a.currency }})</span>
           </div>
 
           <div class="card kpi-card">
             <span class="kpi-label">Inventory Valuation</span>
-            <strong class="kpi-value">\${{ a.inventoryRetailValue | number:'1.2-2' }}</strong>
-            <span class="kpi-sub">Cost basis: \${{ a.inventoryCostValue | number:'1.2-2' }}</span>
+            <strong class="kpi-value">{{ a.inventoryRetailValue | storeCurrency: a.currency }}</strong>
+            <span class="kpi-sub">Cost basis: {{ a.inventoryCostValue | storeCurrency: a.currency }}</span>
           </div>
 
           <div class="card kpi-card kpi-warn">
@@ -90,7 +91,16 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
           </div>
           <div class="bar-chart">
             @for (pt of a.revenueTrend; track pt.date) {
-              <div class="bar-col" [title]="pt.date + ': Rev $' + pt.revenue + ' | Profit $' + pt.profit">
+              <div
+                class="bar-col"
+                [title]="
+                  pt.date +
+                  ': Rev ' +
+                  (pt.revenue | storeCurrency: a.currency) +
+                  ' | Profit ' +
+                  (pt.profit | storeCurrency: a.currency)
+                "
+              >
                 <div class="bar-pair">
                   <div class="bar rev-bar" [style.height.%]="barHeight(pt.revenue)"></div>
                   <div class="bar prof-bar" [style.height.%]="barHeight(pt.profit)"></div>
@@ -197,9 +207,9 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
                         <div class="muted-sm">{{ s.variantName }} · {{ s.sku }}</div>
                       </td>
                       <td>{{ s.unitsSold }}</td>
-                      <td>\${{ s.revenue | number:'1.2-2' }}</td>
-                      <td>\${{ s.cogs | number:'1.2-2' }}</td>
-                      <td><strong class="profit-val">\${{ s.grossProfit | number:'1.2-2' }}</strong></td>
+                      <td>{{ s.revenue | storeCurrency: a.currency }}</td>
+                      <td>{{ s.cogs | storeCurrency: a.currency }}</td>
+                      <td><strong class="profit-val">{{ s.grossProfit | storeCurrency: a.currency }}</strong></td>
                       <td><span class="margin-pill">{{ s.marginPct }}%</span></td>
                       <td>{{ s.currentStock }}</td>
                     </tr>
@@ -228,8 +238,8 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
                         <div class="muted-sm">{{ s.variantName }} · {{ s.sku }}</div>
                       </td>
                       <td>{{ s.currentStock }}</td>
-                      <td><strong>\${{ s.capitalTiedUp | number:'1.2-2' }}</strong></td>
-                      <td>\${{ s.retailValue | number:'1.2-2' }}</td>
+                      <td><strong>{{ s.capitalTiedUp | storeCurrency: a.currency }}</strong></td>
+                      <td>{{ s.retailValue | storeCurrency: a.currency }}</td>
                     </tr>
                   }
                 </tbody>
@@ -275,7 +285,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
       gap: 1rem;
       margin-bottom: 1.5rem;
     }
@@ -291,6 +301,8 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
       margin-bottom: 1rem;
     }
     .section-head h3 { margin: 0; font-size: 1.05rem; color: #0f172a; }
@@ -305,7 +317,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .insights-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
       gap: 0.875rem;
     }
     .insight-item {
@@ -332,9 +344,12 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
       height: 170px;
       padding-top: 1rem;
       border-bottom: 1px solid #e2e8f0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .bar-col {
       flex: 1;
+      min-width: 24px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -371,7 +386,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .table-header-row h3 { margin: 0; font-size: 1rem; }
     .sub-txt { margin: 0.2rem 0 0; font-size: 0.78rem; color: #64748b; }
-    .data-table { width: 100%; border-collapse: collapse; }
+    .data-table { width: 100%; min-width: 560px; border-collapse: collapse; }
     .data-table th, .data-table td {
       padding: 0.8rem 1.25rem;
       border-bottom: 1px solid #f1f5f9;
@@ -404,7 +419,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
       font-weight: 700;
       font-size: 0.75rem;
     }
-    .subtabs { display: flex; gap: 0.5rem; }
+    .subtabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .subtab-btn {
       padding: 0.4rem 0.85rem;
       border: 1px solid #e2e8f0;
@@ -416,6 +431,11 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .subtab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
     .empty-box, .empty-inline { padding: 2rem; text-align: center; color: #64748b; }
+    @media (max-width: 640px) {
+      .kpi-value { font-size: 1.35rem; }
+      .table-header-row { padding: 1rem; }
+      .data-table th, .data-table td { padding: 0.65rem 0.85rem; }
+    }
   `],
 })
 export class StoreAdminAnalyticsDashboardComponent implements OnInit {

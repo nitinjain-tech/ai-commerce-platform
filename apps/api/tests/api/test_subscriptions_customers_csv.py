@@ -149,19 +149,35 @@ async def test_saas_subscriptions_limits_csv_and_customers(
     assert approve_res.json()["plan"]["code"] == "growth"
     assert approve_res.json()["requestStatus"] == "approved"
 
+    # 5d. Sample CSV downloads with store's real SKU and supported types
+    sample_res = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/inventory/sample.csv",
+        headers=admin_headers,
+    )
+    assert sample_res.status_code == 200
+    assert "BTL-100" in sample_res.text
+    assert "sale" in sample_res.text
+
+    # 5e. Bulk import supports both restock (+15) and offline sale (type=sale, -3)
+    csv_mixed = (
+        "sku,type,quantity_delta,unit_price,customer_name,note\n"
+        "BTL-100,restock,18,,,Restock pallet\n"
+        "BTL-100,sale,-3,25.00,Walk-in Buyer,CSV counter sale\n"
+    )
     ok_import = await client.post(
         f"/api/v1/admin/stores/{seed_tenant.slug}/inventory/import",
-        files={"file": ("restock.csv", csv_payload.encode("utf-8"), "text/csv")},
+        files={"file": ("restock.csv", csv_mixed.encode("utf-8"), "text/csv")},
         headers=admin_headers,
     )
     assert ok_import.status_code == 200
-    assert ok_import.json()["updatedCount"] == 1
+    assert ok_import.json()["updatedCount"] == 2
+    assert ok_import.json()["salesRecordedCount"] == 1
 
     inv_res = await client.get(
         f"/api/v1/admin/stores/{seed_tenant.slug}/inventory",
         headers=admin_headers,
     )
-    assert inv_res.json()["totalUnits"] == 25
+    assert inv_res.json()["totalUnits"] == 25  # 10 + 18 - 3 = 25
 
     # 6. Customer checkout -> appears in Store Customers Directory with spend aggregated
     await client.post(

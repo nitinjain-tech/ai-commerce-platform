@@ -12,7 +12,12 @@ from app.auth.dependencies import (
 from app.core.errors import BadRequestError, NotFoundError
 from app.db.session import get_db_session
 from app.domains.auth.models import User
-from app.domains.orders.schemas import CheckoutRequest, OrderRead, OrderStatusUpdateRequest
+from app.domains.orders.schemas import (
+    CheckoutRequest,
+    OfflineSaleRequest,
+    OrderRead,
+    OrderStatusUpdateRequest,
+)
 from app.domains.orders.service import OrderService
 from app.domains.tenants.service import TenantService
 from app.tenants.context import get_tenant_context
@@ -100,6 +105,21 @@ async def update_order_status(
     tenant_id = await _get_tenant_id(store_slug, session)
     order = await OrderService.update_order_status(
         session, tenant_id, order_id, data.status, current_user.id, note=data.note
+    )
+    await session.commit()
+    return order
+
+
+@admin_router.post("/offline-sale", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
+async def create_offline_sale(
+    data: OfflineSaleRequest,
+    store_slug: str = Path(..., alias="storeSlug"),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    tenant_id = await _get_tenant_id(store_slug, session)
+    order = await OrderService.record_offline_sale(
+        session, tenant_id, store_slug, data, current_user.id
     )
     await session.commit()
     return order

@@ -179,3 +179,25 @@ async def test_cart_checkout_and_inventory_ledger_flow(
     assert len(movements) == 3  # restock (+5), cancellation_restore (+7), sale (-7)
     assert movements[0]["movementType"] == "restock"
     assert movements[0]["quantityDelta"] == 5
+
+    # 8. Store owner records an Offline / In-Store POS sale (3 units @ override price $110)
+    pos_res = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/orders/offline-sale",
+        json={
+            "customerName": "Walk-in Cash Buyer",
+            "items": [{"variantId": str(variant.id), "quantity": 3, "unitPriceOverride": "110.00"}],
+            "note": "Counter cash sale",
+        },
+        headers=headers_admin,
+    )
+    assert pos_res.status_code == 201
+    pos_order = pos_res.json()
+    assert pos_order["orderNumber"].startswith("POS-")
+    assert pos_order["status"] == "delivered"
+    assert Decimal(str(pos_order["totalAmount"])) == Decimal("330.00")
+
+    inv_after_pos = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/inventory",
+        headers=headers_admin,
+    )
+    assert inv_after_pos.json()["totalUnits"] == 12  # 15 - 3 = 12

@@ -6,11 +6,12 @@ import { CommerceAdminService } from '../../core/services/commerce-admin.service
 import { Order } from '../../core/models/commerce.models';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-customer-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageHeaderComponent, EmptyStateComponent],
+  imports: [CommonModule, RouterLink, PageHeaderComponent, EmptyStateComponent, StoreCurrencyPipe],
   template: `
     <app-page-header
       title="Customer Account Overview"
@@ -87,7 +88,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
               </div>
               <div class="membership-badge">
                 <span class="badge badge-primary">{{ order.status | uppercase }}</span>
-                <strong>\${{ order.totalAmount | number:'1.2-2' }}</strong>
+                <strong>{{ order.totalAmount | storeCurrency: order.currency }}</strong>
               </div>
             </div>
           }
@@ -98,8 +99,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
   styles: [`
     .dashboard-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 1.25rem;
     }
     .card-title {
       font-size: 1.125rem;
@@ -111,6 +112,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
     .info-row {
       display: flex;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.35rem;
       padding: 0.5rem 0;
       font-size: 0.875rem;
     }
@@ -133,6 +136,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
       padding: 0.75rem;
       background: var(--bg-main);
       border-radius: var(--radius-sm);

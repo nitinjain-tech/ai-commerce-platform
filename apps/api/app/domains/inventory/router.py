@@ -62,6 +62,23 @@ async def adjust_sku_inventory(
     return item
 
 
+@admin_router.get("/sample.csv")
+async def download_sample_inventory_csv(
+    store_slug: str = Path(..., alias="storeSlug"),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    tenant_id = await _resolve_store_id(store_slug, session)
+    csv_data = await InventoryService.generate_sample_csv(session, tenant_id)
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{store_slug}-sample-import.csv"'
+        },
+    )
+
+
 @admin_router.get("/export.csv")
 async def export_store_inventory_csv(
     store_slug: str = Path(..., alias="storeSlug"),
@@ -97,7 +114,7 @@ async def import_store_inventory_csv(
         raise BadRequestError(detail="CSV file must be UTF-8 encoded.")
 
     result = await InventoryService.import_inventory_csv(
-        session, tenant_id, csv_text, current_user.id
+        session, tenant_id, store_slug, csv_text, current_user.id
     )
     await session.commit()
     return result

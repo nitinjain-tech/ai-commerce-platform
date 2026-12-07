@@ -4,11 +4,12 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 import { CartService } from '../../core/services/cart.service';
 import { AuthService } from '../../core/services/auth.service';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-checkout',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, StoreCurrencyPipe],
   template: `
     <div class="checkout-container">
       <div class="page-head">
@@ -97,14 +98,14 @@ import { AuthService } from '../../core/services/auth.service';
                     <div class="s-name">{{ item.productName }}</div>
                     <div class="s-meta">{{ item.variantName }} × {{ item.quantity }}</div>
                   </div>
-                  <div class="s-price">\${{ item.lineTotal | number:'1.2-2' }}</div>
+                  <div class="s-price">{{ item.lineTotal | storeCurrency: cartService.cart().currency }}</div>
                 </div>
               }
             </div>
             <div class="summary-divider"></div>
             <div class="summary-total">
               <span>Total</span>
-              <strong>\${{ cartService.subtotal() | number:'1.2-2' }}</strong>
+              <strong>{{ cartService.subtotal() | storeCurrency: cartService.cart().currency }}</strong>
             </div>
           </aside>
         </div>
@@ -164,6 +165,14 @@ import { AuthService } from '../../core/services/auth.service';
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 1rem;
+    }
+    @media (max-width: 640px) {
+      .form-row {
+        grid-template-columns: 1fr;
+      }
+      .page-head h1 {
+        font-size: 1.4rem;
+      }
     }
     .form-group {
       display: flex;

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { CommonModule } from '@angular/common';
@@ -9,11 +9,18 @@ import { CommonModule } from '@angular/common';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule],
   template: `
     <div class="customer-shell">
-      <aside class="sidebar">
+      @if (sidebarOpen()) {
+        <div class="sidebar-backdrop" (click)="closeSidebar()"></div>
+      }
+
+      <aside class="sidebar" [class.open]="sidebarOpen()">
         <div class="sidebar-brand">
-          <a routerLink="/" class="brand-link">
+          <a routerLink="/" class="brand-link" (click)="closeSidebar()">
             <span>🛒 Storefront</span>
           </a>
+          <button type="button" class="sidebar-close-btn" (click)="closeSidebar()" aria-label="Close navigation menu">
+            ✕
+          </button>
         </div>
 
         <div class="user-brief">
@@ -25,13 +32,13 @@ import { CommonModule } from '@angular/common';
         </div>
 
         <nav class="sidebar-nav">
-          <a routerLink="/account" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item">
+          <a routerLink="/account" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item" (click)="closeSidebar()">
             📊 Overview
           </a>
         </nav>
 
         <div class="sidebar-footer">
-          <button class="btn btn-secondary w-full" (click)="authService.logout().subscribe()">
+          <button class="btn btn-secondary w-full" (click)="closeSidebar(); authService.logout().subscribe()">
             Sign Out
           </button>
         </div>
@@ -39,7 +46,12 @@ import { CommonModule } from '@angular/common';
 
       <div class="content-wrapper">
         <header class="topbar">
-          <span class="topbar-title">Customer Portal</span>
+          <div class="topbar-left">
+            <button type="button" class="menu-toggle-btn" (click)="toggleSidebar()" aria-label="Open navigation menu">
+              ☰
+            </button>
+            <span class="topbar-title">Customer Portal</span>
+          </div>
           <div class="topbar-actions">
             <a routerLink="/" class="btn btn-secondary btn-sm">Return to Store</a>
           </div>
@@ -57,8 +69,12 @@ import { CommonModule } from '@angular/common';
       min-height: 100vh;
       background: var(--bg-main);
     }
+    .sidebar-backdrop {
+      display: none;
+    }
     .sidebar {
       width: 260px;
+      flex-shrink: 0;
       background: #ffffff;
       border-right: 1px solid var(--border);
       display: flex;
@@ -68,6 +84,19 @@ import { CommonModule } from '@angular/common';
     .sidebar-brand {
       margin-bottom: 1.5rem;
       padding-left: 0.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sidebar-close-btn {
+      display: none;
+      background: #f1f5f9;
+      border: none;
+      color: var(--text-main);
+      width: 30px;
+      height: 30px;
+      border-radius: 0.375rem;
+      font-size: 1rem;
     }
     .brand-link {
       font-weight: 700;
@@ -86,6 +115,7 @@ import { CommonModule } from '@angular/common';
     .avatar {
       width: 36px;
       height: 36px;
+      flex-shrink: 0;
       border-radius: 50%;
       background: var(--primary);
       color: #fff;
@@ -141,17 +171,36 @@ import { CommonModule } from '@angular/common';
     }
     .content-wrapper {
       flex: 1;
+      min-width: 0;
       display: flex;
       flex-direction: column;
     }
     .topbar {
-      height: 64px;
+      min-height: 64px;
       background: #ffffff;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 0.75rem;
       padding: 0 2rem;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .menu-toggle-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-main);
+      font-size: 1.125rem;
     }
     .topbar-title {
       font-weight: 600;
@@ -168,8 +217,53 @@ import { CommonModule } from '@angular/common';
       width: 100%;
       margin: 0 auto;
     }
+    @media (max-width: 900px) {
+      .sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.5);
+        z-index: 60;
+      }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 70;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+        overflow-y: auto;
+      }
+      .sidebar.open {
+        transform: translateX(0);
+      }
+      .sidebar-close-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .menu-toggle-btn {
+        display: inline-flex;
+      }
+      .topbar {
+        padding: 0 1rem;
+      }
+      .page-container {
+        padding: 1.15rem 1rem;
+      }
+    }
   `]
 })
 export class CustomerLayoutComponent {
   readonly authService = inject(AuthService);
+  readonly sidebarOpen = signal(false);
+
+  toggleSidebar(): void {
+    this.sidebarOpen.update((v) => !v);
+  }
+
+  closeSidebar(): void {
+    this.sidebarOpen.set(false);
+  }
 }

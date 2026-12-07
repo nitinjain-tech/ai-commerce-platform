@@ -9,6 +9,7 @@ import { PlatformSubscriptionOverview, PlatformTenantSubscriptionSummary } from 
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { SUPPORTED_CURRENCIES } from '../../shared/pipes/store-currency.pipe';
 
 type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
 
@@ -213,6 +214,15 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
             </div>
 
             <div class="form-group">
+              <label class="form-label">Store Currency *</label>
+              <select class="form-control" formControlName="currency">
+                @for (c of currencyOptions; track c.code) {
+                  <option [value]="c.code">{{ c.label }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="form-group">
               <label class="form-label">Custom Domain <span class="hint">(optional)</span></label>
               <input type="text" class="form-control" formControlName="domain"
                 placeholder="greenleaf.example.com" />
@@ -309,9 +319,14 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
       margin-bottom: 1rem;
     }
 
-    .table-card { padding: 0; overflow: hidden; }
+    .table-card {
+      padding: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
     .tenants-table {
       width: 100%;
+      min-width: 720px;
       border-collapse: collapse;
       text-align: left;
       font-size: 0.875rem;
@@ -482,9 +497,20 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
     .slug-control { border-radius: 0 0.375rem 0.375rem 0; }
     .saas-kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
       gap: 1rem;
       margin-bottom: 1.25rem;
+    }
+    @media (max-width: 640px) {
+      .modal-card {
+        padding: 1.25rem;
+      }
+      .modal-actions {
+        flex-wrap: wrap;
+      }
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
     }
     .saas-kpi {
       padding: 1rem 1.25rem;
@@ -555,9 +581,12 @@ export class PlatformAdminDashboardComponent implements OnInit {
   readonly successMessage = signal<string>('');
   readonly modalError = signal<string>('');
 
+  readonly currencyOptions = SUPPORTED_CURRENCIES;
+
   createForm: FormGroup = this.fb.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
     slug: ['', [Validators.required, Validators.pattern(/^[a-z0-9-]+$/)]],
+    currency: ['INR', [Validators.required]],
     domain: [''],
   });
 
@@ -637,7 +666,7 @@ export class PlatformAdminDashboardComponent implements OnInit {
     this.modalMode.set(mode);
     this.modalError.set('');
     this.successMessage.set('');
-    this.createForm.reset();
+    this.createForm.reset({ currency: 'INR' });
   }
 
   openInviteModal(tenant: Tenant): void {

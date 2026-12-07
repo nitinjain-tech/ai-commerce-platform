@@ -113,6 +113,7 @@ export interface InventoryMovement {
 
 export interface InventoryImportResult {
   updatedCount: number;
+  salesRecordedCount?: number;
   skippedCount: number;
   errors: string[];
 }
@@ -239,6 +240,7 @@ export interface StoreInsightItem {
 
 export interface StoreAnalyticsOverview {
   periodDays: number;
+  currency?: string;
   grossRevenue: number;
   totalCogs: number;
   grossProfit: number;
@@ -254,4 +256,46 @@ export interface StoreAnalyticsOverview {
   reorderAlerts: ReorderAlertItem[];
   slowMovingSkus: SlowMovingSkuItem[];
   insights: StoreInsightItem[];
+}
+
+export interface OfflineSaleItemRequest {
+  variantId: string;
+  quantity: number;
+  unitPriceOverride?: number | null;
+}
+
+export interface OfflineSaleRequest {
+  customerName: string;
+  customerEmail?: string;
+  items: OfflineSaleItemRequest[];
+  note?: string;
+}
+
+export interface StoreSettingsUpdateRequest {
+  name?: string;
+  description?: string | null;
+  currency?: string;
+  logoUrl?: string | null;
+}
+
+export interface StoreStaffMember {
+  membershipId: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  role: 'store_admin' | 'store_staff';
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface StoreStaffInviteRequest {
+  displayName: string;
+  email: string;
+  password?: string;
+  role: 'store_staff' | 'store_admin';
+}
+
+export interface StoreStaffUpdateRequest {
+  role?: 'store_staff' | 'store_admin';
+  isActive?: boolean;
 }

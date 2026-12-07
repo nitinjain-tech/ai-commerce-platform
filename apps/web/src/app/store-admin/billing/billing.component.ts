@@ -195,7 +195,7 @@ import { SubscriptionPlan, TenantSubscription } from '../../core/models/commerce
     .renew-text { margin: 0.25rem 0 0; font-size: 0.8125rem; color: #64748b; }
     .usage-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
       gap: 1.25rem;
       margin-top: 1.25rem;
       padding-top: 1.25rem;
@@ -222,7 +222,7 @@ import { SubscriptionPlan, TenantSubscription } from '../../core/models/commerce
     .section-title { margin: 0 0 1rem; font-size: 1.125rem; color: #0f172a; }
     .plans-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
       gap: 1.25rem;
     }
     .plan-card.current { border: 2px solid #2563eb; }
