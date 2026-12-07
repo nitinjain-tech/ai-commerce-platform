@@ -83,6 +83,8 @@ export interface ProductListItem {
   base_price?: number;
   compareAtPrice?: number | null;
   compare_at_price?: number | null;
+  costPrice?: number | null;
+  cost_price?: number | null;
   currency: string;
   categoryId?: string | null;
   category_id?: string | null;
@@ -110,6 +112,7 @@ export interface ProductCreateRequest {
   description?: string;
   basePrice: number;
   compareAtPrice?: number | null;
+  costPrice?: number | null;
   currency?: string;
   categoryId?: string | null;
   isActive?: boolean;
@@ -124,6 +127,7 @@ export interface ProductUpdateRequest {
   description?: string;
   basePrice?: number;
   compareAtPrice?: number | null;
+  costPrice?: number | null;
   currency?: string;
   categoryId?: string | null;
   isActive?: boolean;

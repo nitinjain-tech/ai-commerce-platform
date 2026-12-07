@@ -505,11 +505,12 @@ export class ProductDetailComponent implements OnInit {
 
   readonly effectivePrice = computed(() => {
     const v = this.selectedVariant();
-    if (v && v.price !== null && v.price !== undefined) {
-      return v.price;
-    }
     const p = this.product();
-    return p ? (p.basePrice || p.base_price || 0) : 0;
+    const base = p ? Number(p.basePrice ?? p.base_price ?? 0) : 0;
+    if (v && v.price !== null && v.price !== undefined && Number(v.price) > 0) {
+      return Number(v.price);
+    }
+    return base;
   });
 
   readonly currentVariantStock = computed(() => {

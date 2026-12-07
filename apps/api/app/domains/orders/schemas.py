@@ -40,6 +40,7 @@ class OrderItemRead(BaseModel):
     sku: str
     quantity: int
     unit_price: Decimal = Field(..., alias="unitPrice")
+    unit_cost: Decimal = Field(Decimal("0.00"), alias="unitCost")
     line_total: Decimal = Field(..., alias="lineTotal")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)

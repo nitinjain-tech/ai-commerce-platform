@@ -56,7 +56,7 @@ import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner
             [disabled]="loginForm.invalid || isLoading"
           >
             @if (isLoading) {
-              <app-loading-spinner [size]="18"></app-loading-spinner>
+              <app-loading-spinner [size]="16" [inline]="true" message="Signing in..."></app-loading-spinner>
             } @else {
               Sign In
             }

@@ -127,6 +127,10 @@ class Product(Base, TimestampMixin, TenantMixin):
         Numeric(10, 2),
         nullable=True,
     )
+    cost_price: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric(10, 2),
+        nullable=True,
+    )
     currency: Mapped[str] = mapped_column(
         String(3),
         default="USD",
@@ -194,6 +198,10 @@ class ProductVariant(Base, TimestampMixin, TenantMixin):
         nullable=False,
     )
     price: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric(10, 2),
+        nullable=True,
+    )
+    cost_price: Mapped[Optional[Decimal]] = mapped_column(
         Numeric(10, 2),
         nullable=True,
     )

@@ -6,6 +6,9 @@ import { StoreAdminProductFormComponent } from './products/product-form.componen
 import { StoreAdminCategoryListComponent } from './categories/category-list.component';
 import { StoreAdminInventoryListComponent } from './inventory/inventory-list.component';
 import { StoreAdminOrderListComponent } from './orders/order-list.component';
+import { StoreAdminCustomerListComponent } from './customers/customer-list.component';
+import { StoreAdminBillingComponent } from './billing/billing.component';
+import { StoreAdminAnalyticsDashboardComponent } from './analytics/analytics-dashboard.component';
 import { authGuard } from '../core/guards/auth.guard';
 import { roleGuard } from '../core/guards/role.guard';
 
@@ -18,6 +21,10 @@ export const STORE_ADMIN_ROUTES: Routes = [
       {
         path: '',
         component: StoreAdminDashboardComponent,
+      },
+      {
+        path: 'analytics',
+        component: StoreAdminAnalyticsDashboardComponent,
       },
       {
         path: 'products',
@@ -42,6 +49,14 @@ export const STORE_ADMIN_ROUTES: Routes = [
       {
         path: 'orders',
         component: StoreAdminOrderListComponent,
+      },
+      {
+        path: 'customers',
+        component: StoreAdminCustomerListComponent,
+      },
+      {
+        path: 'billing',
+        component: StoreAdminBillingComponent,
       },
     ],
   },

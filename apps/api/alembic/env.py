@@ -15,6 +15,7 @@ from app.domains.catalog.models import Category, MediaAsset, Product, ProductIma
 from app.domains.cart.models import Cart, CartItem  # noqa
 from app.domains.orders.models import Order, OrderItem  # noqa
 from app.domains.inventory.models import InventoryMovement  # noqa
+from app.domains.subscriptions.models import SubscriptionPlan, TenantSubscription  # noqa
 
 config = context.config
 settings = get_settings()

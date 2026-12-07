@@ -1,9 +1,11 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Tenant } from '../../core/models/tenant.models';
+import { CommerceAdminService } from '../../core/services/commerce-admin.service';
+import { PlatformSubscriptionOverview, PlatformTenantSubscriptionSummary } from '../../core/models/commerce.models';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -13,7 +15,7 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
 @Component({
   selector: 'app-platform-admin-dashboard',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, PageHeaderComponent, LoadingSpinnerComponent, EmptyStateComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, PageHeaderComponent, LoadingSpinnerComponent, EmptyStateComponent],
   template: `
     <app-page-header
       title="Platform Tenants & Stores"
@@ -29,6 +31,23 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
     @if (successMessage()) {
       <div class="global-alert alert-success">
         ✓ {{ successMessage() }}
+      </div>
+    }
+
+    @if (subOverview(); as ov) {
+      <div class="saas-kpi-grid">
+        <div class="card saas-kpi">
+          <span class="kpi-lbl">Monthly Recurring Revenue (MRR)</span>
+          <strong class="kpi-val">\${{ ov.mrr | number:'1.2-2' }}</strong>
+        </div>
+        <div class="card saas-kpi">
+          <span class="kpi-lbl">Active Subscriptions</span>
+          <strong class="kpi-val">{{ ov.activeCount }}</strong>
+        </div>
+        <div class="card saas-kpi">
+          <span class="kpi-lbl">Paid Stores</span>
+          <strong class="kpi-val">{{ ov.paidCount }}</strong>
+        </div>
       </div>
     }
 
@@ -48,7 +67,7 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
               <th>Store Name</th>
               <th>Slug / Identifier</th>
               <th>Custom Domain</th>
-              <th>Status</th>
+              <th>SaaS Plan</th>
               <th>Storefront</th>
               <th>Actions</th>
             </tr>
@@ -60,7 +79,38 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
                 <td><code class="slug-badge">{{ t.slug }}</code></td>
                 <td class="text-muted">{{ t.domain || '—' }}</td>
                 <td>
-                  <span class="badge badge-primary">Active</span>
+                  @if (getSubForTenant(t.id); as sub) {
+                    <div class="plan-controls">
+                      <select
+                        [ngModel]="sub.planCode"
+                        (ngModelChange)="onPlanChange(t, $event)"
+                        class="plan-select"
+                      >
+                        <option value="starter">Starter (\$0)</option>
+                        <option value="growth">Growth (\$29)</option>
+                        <option value="pro">Pro (\$79)</option>
+                      </select>
+                      <select
+                        [ngModel]="sub.status"
+                        (ngModelChange)="onStatusChange(t, $event)"
+                        class="plan-select"
+                      >
+                        <option value="active">Active</option>
+                        <option value="trialing">Trialing</option>
+                        <option value="past_due">Past Due</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </div>
+                    @if (sub.requestStatus === 'pending' && sub.requestedPlanCode) {
+                      <div class="pending-req-row">
+                        <span class="pending-pill">⏳ Req: {{ sub.requestedPlanCode }}</span>
+                        <button type="button" class="btn-approve" (click)="approveUpgrade(t)">✓ Approve</button>
+                        <button type="button" class="btn-reject" (click)="rejectUpgrade(t)">✕</button>
+                      </div>
+                    }
+                  } @else {
+                    <span class="badge badge-primary">Starter</span>
+                  }
                 </td>
                 <td>
                   <div class="storefront-links">
@@ -430,17 +480,77 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
       border-radius: 0.375rem 0 0 0.375rem;
     }
     .slug-control { border-radius: 0 0.375rem 0.375rem 0; }
+    .saas-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .saas-kpi {
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .kpi-lbl {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #64748b;
+      text-transform: uppercase;
+    }
+    .kpi-val {
+      font-size: 1.5rem;
+      color: #0f172a;
+    }
+    .plan-controls {
+      display: flex;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+    .plan-select {
+      padding: 0.25rem 0.45rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.375rem;
+      font-size: 0.75rem;
+      background: #ffffff;
+    }
+    .pending-req-row {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      margin-top: 0.35rem;
+    }
+    .pending-pill {
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.15rem 0.4rem;
+      border-radius: 0.25rem;
+    }
+    .btn-approve, .btn-reject {
+      border: none;
+      border-radius: 0.25rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.15rem 0.45rem;
+      cursor: pointer;
+    }
+    .btn-approve { background: #16a34a; color: #fff; }
+    .btn-reject { background: #dc2626; color: #fff; }
   `]
 })
 export class PlatformAdminDashboardComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
+  private readonly commerceService = inject(CommerceAdminService);
 
   tenants: Tenant[] = [];
   isLoading = true;
   isSubmitting = false;
   inviteTargetTenant: Tenant | null = null;
 
+  readonly subOverview = signal<PlatformSubscriptionOverview | null>(null);
   readonly modalMode = signal<ModalMode>('none');
   readonly successMessage = signal<string>('');
   readonly modalError = signal<string>('');
@@ -460,6 +570,7 @@ export class PlatformAdminDashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadTenants();
+    this.loadSubscriptions();
   }
 
   loadTenants(): void {
@@ -467,6 +578,58 @@ export class PlatformAdminDashboardComponent implements OnInit {
     this.http.get<Tenant[]>('/api/v1/tenants').subscribe({
       next: (data) => { this.tenants = data; this.isLoading = false; },
       error: () => { this.isLoading = false; }
+    });
+  }
+
+  loadSubscriptions(): void {
+    this.commerceService.getPlatformSubscriptions().subscribe({
+      next: (ov) => this.subOverview.set(ov),
+    });
+  }
+
+  getSubForTenant(tenantId: string): PlatformTenantSubscriptionSummary | undefined {
+    return this.subOverview()?.subscriptions.find((s) => s.tenantId === tenantId);
+  }
+
+  onPlanChange(tenant: Tenant, planCode: string): void {
+    this.commerceService.platformUpdateSubscription(tenant.id, { planCode }).subscribe({
+      next: () => {
+        this.loadSubscriptions();
+        this.successMessage.set(`Updated '${tenant.name}' subscription plan to ${planCode}.`);
+        setTimeout(() => this.successMessage.set(''), 5000);
+      },
+    });
+  }
+
+  onStatusChange(tenant: Tenant, status: string): void {
+    this.commerceService.platformUpdateSubscription(tenant.id, { status }).subscribe({
+      next: () => {
+        this.loadSubscriptions();
+        this.successMessage.set(`Updated '${tenant.name}' subscription status to ${status}.`);
+        setTimeout(() => this.successMessage.set(''), 5000);
+      },
+    });
+  }
+
+  approveUpgrade(tenant: Tenant): void {
+    this.commerceService.approveUpgradeRequest(tenant.id).subscribe({
+      next: (updated) => {
+        this.loadSubscriptions();
+        this.successMessage.set(
+          `✓ Approved upgrade for '${tenant.name}' — now active on ${updated.plan.name}.`
+        );
+        setTimeout(() => this.successMessage.set(''), 6000);
+      },
+    });
+  }
+
+  rejectUpgrade(tenant: Tenant): void {
+    this.commerceService.rejectUpgradeRequest(tenant.id).subscribe({
+      next: () => {
+        this.loadSubscriptions();
+        this.successMessage.set(`Declined upgrade request for '${tenant.name}'.`);
+        setTimeout(() => this.successMessage.set(''), 5000);
+      },
     });
   }
 
@@ -507,6 +670,7 @@ export class PlatformAdminDashboardComponent implements OnInit {
     this.http.post<Tenant>('/api/v1/tenants', val).subscribe({
       next: (created) => {
         this.tenants.push(created);
+        this.loadSubscriptions();
         this.closeModal();
         this.isSubmitting = false;
         this.successMessage.set(`Store '${created.name}' provisioned! Now click '👤 Invite Admin' to set up the store owner.`);

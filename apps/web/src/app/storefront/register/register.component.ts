@@ -64,7 +64,7 @@ import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner
             [disabled]="registerForm.invalid || isLoading"
           >
             @if (isLoading) {
-              <app-loading-spinner [size]="18"></app-loading-spinner>
+              <app-loading-spinner [size]="16" [inline]="true" message="Creating account..."></app-loading-spinner>
             } @else {
               Register
             }

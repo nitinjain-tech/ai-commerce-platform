@@ -69,7 +69,16 @@ class OrderService:
                 )
 
             currency = product.currency or "USD"
-            unit_price = variant.price if variant.price is not None else product.base_price
+            unit_price = (
+                variant.price
+                if (variant.price is not None and variant.price > 0)
+                else product.base_price
+            )
+            unit_cost = (
+                variant.cost_price
+                if (variant.cost_price is not None and variant.cost_price > 0)
+                else (product.cost_price if product.cost_price is not None else Decimal("0.00"))
+            )
             line_total = unit_price * ci.quantity
             subtotal += line_total
 
@@ -96,6 +105,7 @@ class OrderService:
                     sku=variant.sku,
                     quantity=ci.quantity,
                     unit_price=unit_price,
+                    unit_cost=unit_cost,
                     line_total=line_total,
                 )
             )

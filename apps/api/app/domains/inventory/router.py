@@ -1,20 +1,22 @@
 import uuid
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, File, Path, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_store_role
-from app.core.errors import NotFoundError
+from app.core.errors import BadRequestError, NotFoundError
 from app.db.session import get_db_session
 from app.domains.auth.models import User
 from app.domains.inventory.schemas import (
     InventoryAdjustRequest,
+    InventoryImportResult,
     InventoryMovementRead,
     InventorySkuItem,
     InventorySummary,
 )
 from app.domains.inventory.service import InventoryService
+from app.domains.subscriptions.service import SubscriptionService
 from app.domains.tenants.service import TenantService
 
 admin_router = APIRouter(
@@ -58,6 +60,47 @@ async def adjust_sku_inventory(
     )
     await session.commit()
     return item
+
+
+@admin_router.get("/export.csv")
+async def export_store_inventory_csv(
+    store_slug: str = Path(..., alias="storeSlug"),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    tenant_id = await _resolve_store_id(store_slug, session)
+    await SubscriptionService.enforce_feature(session, tenant_id, "csv_export")
+    csv_data = await InventoryService.export_inventory_csv(session, tenant_id)
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{store_slug}-inventory.csv"'
+        },
+    )
+
+
+@admin_router.post("/import", response_model=InventoryImportResult)
+async def import_store_inventory_csv(
+    store_slug: str = Path(..., alias="storeSlug"),
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    tenant_id = await _resolve_store_id(store_slug, session)
+    await SubscriptionService.enforce_feature(session, tenant_id, "bulk_import")
+
+    raw = await file.read()
+    try:
+        csv_text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise BadRequestError(detail="CSV file must be UTF-8 encoded.")
+
+    result = await InventoryService.import_inventory_csv(
+        session, tenant_id, csv_text, current_user.id
+    )
+    await session.commit()
+    return result
 
 
 @admin_router.get("/{variantId}/movements", response_model=List[InventoryMovementRead])
