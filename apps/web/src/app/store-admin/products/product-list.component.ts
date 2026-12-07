@@ -160,7 +160,7 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
     }
     .search-field {
       flex: 1;
-      min-width: 250px;
+      min-width: 220px;
     }
     .select-category {
       min-width: 200px;
@@ -171,11 +171,21 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       border: 1px solid #e2e8f0;
       border-radius: 0.75rem;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .data-table {
       width: 100%;
+      min-width: 640px;
       border-collapse: collapse;
       font-size: 0.875rem;
+    }
+    @media (max-width: 640px) {
+      .search-field,
+      .filter-group,
+      .select-category {
+        min-width: 0;
+        width: 100%;
+      }
     }
     .data-table th {
       background: #f8fafc;

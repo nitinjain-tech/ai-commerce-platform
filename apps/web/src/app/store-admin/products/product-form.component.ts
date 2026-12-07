@@ -443,6 +443,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
       }
       .header-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 0.75rem;
       }
 
@@ -496,6 +497,8 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 0.75rem;
         margin-bottom: 1rem;
       }
 
@@ -547,9 +550,11 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
 
       .variants-table-wrapper {
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
       }
       .variants-table {
         width: 100%;
+        min-width: 560px;
         border-collapse: collapse;
         font-size: 0.8125rem;
       }
@@ -606,8 +611,17 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
 
       .url-image-adder {
         display: flex;
+        flex-wrap: wrap;
         gap: 0.5rem;
         margin-bottom: 1.25rem;
+      }
+      @media (max-width: 640px) {
+        .form-card {
+          padding: 1rem;
+        }
+        .page-title {
+          font-size: 1.4rem;
+        }
       }
 
       .image-previews-grid {

@@ -179,7 +179,7 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
             </select>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+          <div class="pos-grid-2">
             <div>
               <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Quantity *</label>
               <input type="number" min="1" [(ngModel)]="posQty" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;" />
@@ -215,6 +215,8 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
       margin-bottom: 1.5rem;
     }
     .page-title { margin: 0; font-size: 1.5rem; color: #0f172a; }
@@ -247,6 +249,8 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
       border: 1px solid #cbd5e1;
       border-radius: 0.5rem;
       min-width: 220px;
+      flex: 1;
+      max-width: 300px;
       font-size: 0.875rem;
     }
     .table-card {
@@ -254,8 +258,9 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
       border: 1px solid #e2e8f0;
       border-radius: 0.75rem;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
-    .data-table { width: 100%; border-collapse: collapse; }
+    .data-table { width: 100%; min-width: 680px; border-collapse: collapse; }
     .data-table th, .data-table td {
       padding: 0.85rem 1rem;
       border-bottom: 1px solid #f1f5f9;
@@ -295,10 +300,30 @@ import { InventorySkuItem, Order } from '../../core/models/commerce.models';
       top: 50%; left: 50%;
       transform: translate(-50%, -50%);
       width: 92%; max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
       background: #fff;
       border-radius: 0.875rem;
       padding: 1.5rem;
       z-index: 100;
+    }
+    .pos-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+    @media (max-width: 640px) {
+      .search-input {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+      }
+      .pos-grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .modal-dialog {
+        padding: 1.15rem;
+      }
     }
     .modal-header { display: flex; justify-content: space-between; align-items: center; }
     .modal-header h3 { margin: 0; }

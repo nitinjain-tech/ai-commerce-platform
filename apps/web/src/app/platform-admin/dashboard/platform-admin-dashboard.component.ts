@@ -309,9 +309,14 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
       margin-bottom: 1rem;
     }
 
-    .table-card { padding: 0; overflow: hidden; }
+    .table-card {
+      padding: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
     .tenants-table {
       width: 100%;
+      min-width: 720px;
       border-collapse: collapse;
       text-align: left;
       font-size: 0.875rem;
@@ -482,9 +487,20 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
     .slug-control { border-radius: 0 0.375rem 0.375rem 0; }
     .saas-kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
       gap: 1rem;
       margin-bottom: 1.25rem;
+    }
+    @media (max-width: 640px) {
+      .modal-card {
+        padding: 1.25rem;
+      }
+      .modal-actions {
+        flex-wrap: wrap;
+      }
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
     }
     .saas-kpi {
       padding: 1rem 1.25rem;

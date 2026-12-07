@@ -208,9 +208,21 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       align-items: start;
     }
     @media (max-width: 820px) {
-      .product-detail-layout {
+      .product-detail-layout,
+      .product-detail-skeleton {
         grid-template-columns: 1fr;
-        gap: 2rem;
+        gap: 1.75rem;
+      }
+      .product-title {
+        font-size: 1.65rem;
+      }
+    }
+    @media (max-width: 480px) {
+      .purchase-actions {
+        flex-wrap: wrap;
+      }
+      .btn-add-cart {
+        min-width: 180px;
       }
     }
 

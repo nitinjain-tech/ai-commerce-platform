@@ -77,6 +77,8 @@ import { StoreCustomer } from '../../core/models/commerce.models';
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
       margin-bottom: 1.5rem;
     }
     .page-title { margin: 0; font-size: 1.5rem; color: #0f172a; }
@@ -89,13 +91,17 @@ import { StoreCustomer } from '../../core/models/commerce.models';
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
       margin-bottom: 1.25rem;
     }
     .search-input {
       padding: 0.45rem 0.75rem;
       border: 1px solid #cbd5e1;
       border-radius: 0.5rem;
-      min-width: 280px;
+      min-width: 240px;
+      flex: 1;
+      max-width: 320px;
       font-size: 0.875rem;
     }
     .count-label { font-size: 0.8125rem; color: #64748b; font-weight: 600; }
@@ -104,8 +110,16 @@ import { StoreCustomer } from '../../core/models/commerce.models';
       border: 1px solid #e2e8f0;
       border-radius: 0.75rem;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
-    .data-table { width: 100%; border-collapse: collapse; }
+    .data-table { width: 100%; min-width: 560px; border-collapse: collapse; }
+    @media (max-width: 640px) {
+      .search-input {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+      }
+    }
     .data-table th, .data-table td {
       padding: 0.85rem 1rem;
       border-bottom: 1px solid #f1f5f9;

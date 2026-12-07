@@ -205,9 +205,11 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
       border: 1px solid #e2e8f0;
       border-radius: 0.75rem;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .data-table {
       width: 100%;
+      min-width: 560px;
       border-collapse: collapse;
       font-size: 0.875rem;
     }
@@ -348,8 +350,15 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
     }
     .form-row {
       display: flex;
+      flex-wrap: wrap;
       gap: 1rem;
       align-items: center;
+    }
+    @media (max-width: 480px) {
+      .modal-body,
+      .modal-header {
+        padding: 1rem;
+      }
     }
     .checkbox-align {
       margin-top: 1rem;

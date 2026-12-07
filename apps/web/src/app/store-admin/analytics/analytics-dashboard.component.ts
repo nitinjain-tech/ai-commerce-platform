@@ -275,7 +275,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
       gap: 1rem;
       margin-bottom: 1.5rem;
     }
@@ -291,6 +291,8 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
       margin-bottom: 1rem;
     }
     .section-head h3 { margin: 0; font-size: 1.05rem; color: #0f172a; }
@@ -305,7 +307,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .insights-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
       gap: 0.875rem;
     }
     .insight-item {
@@ -332,9 +334,12 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
       height: 170px;
       padding-top: 1rem;
       border-bottom: 1px solid #e2e8f0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .bar-col {
       flex: 1;
+      min-width: 24px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -371,7 +376,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .table-header-row h3 { margin: 0; font-size: 1rem; }
     .sub-txt { margin: 0.2rem 0 0; font-size: 0.78rem; color: #64748b; }
-    .data-table { width: 100%; border-collapse: collapse; }
+    .data-table { width: 100%; min-width: 560px; border-collapse: collapse; }
     .data-table th, .data-table td {
       padding: 0.8rem 1.25rem;
       border-bottom: 1px solid #f1f5f9;
@@ -404,7 +409,7 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
       font-weight: 700;
       font-size: 0.75rem;
     }
-    .subtabs { display: flex; gap: 0.5rem; }
+    .subtabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .subtab-btn {
       padding: 0.4rem 0.85rem;
       border: 1px solid #e2e8f0;
@@ -416,6 +421,11 @@ import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
     }
     .subtab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
     .empty-box, .empty-inline { padding: 2rem; text-align: center; color: #64748b; }
+    @media (max-width: 640px) {
+      .kpi-value { font-size: 1.35rem; }
+      .table-header-row { padding: 1rem; }
+      .data-table th, .data-table td { padding: 0.65rem 0.85rem; }
+    }
   `],
 })
 export class StoreAdminAnalyticsDashboardComponent implements OnInit {

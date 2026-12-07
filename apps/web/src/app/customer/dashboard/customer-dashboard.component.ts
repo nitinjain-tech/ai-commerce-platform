@@ -98,8 +98,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
   styles: [`
     .dashboard-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 1.25rem;
     }
     .card-title {
       font-size: 1.125rem;
@@ -111,6 +111,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
     .info-row {
       display: flex;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.35rem;
       padding: 0.5rem 0;
       font-size: 0.875rem;
     }
@@ -133,6 +135,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
       padding: 0.75rem;
       background: var(--bg-main);
       border-radius: var(--radius-sm);

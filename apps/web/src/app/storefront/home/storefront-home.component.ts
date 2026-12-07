@@ -345,8 +345,45 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
     .products-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
       gap: 1.75rem;
+    }
+    @media (max-width: 640px) {
+      .store-hero {
+        padding: 1.5rem 1.15rem;
+        margin-bottom: 1.5rem;
+      }
+      .store-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.85rem;
+      }
+      .store-logo {
+        width: 56px;
+        height: 56px;
+      }
+      .store-title {
+        font-size: 1.45rem;
+      }
+      .demo-login-callout, .auth-welcome-callout {
+        min-width: 0;
+        width: 100%;
+      }
+      .catalog-header {
+        gap: 0.85rem;
+        margin-bottom: 1.25rem;
+      }
+      .category-tabs {
+        width: 100%;
+      }
+      .search-box {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+      }
+      .products-grid {
+        gap: 1rem;
+      }
     }
     .product-card {
       background: #ffffff;

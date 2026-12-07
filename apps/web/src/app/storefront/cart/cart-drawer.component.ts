@@ -214,10 +214,18 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
     .qty-stepper button {
       background: #f8fafc;
       border: none;
-      width: 26px;
-      height: 26px;
+      width: 32px;
+      height: 32px;
       cursor: pointer;
       font-weight: 700;
+    }
+    @media (max-width: 480px) {
+      .drawer-header,
+      .drawer-body,
+      .drawer-footer {
+        padding-left: 1rem;
+        padding-right: 1rem;
+      }
     }
     .qty-stepper span {
       padding: 0 0.5rem;

@@ -165,6 +165,14 @@ import { AuthService } from '../../core/services/auth.service';
       grid-template-columns: 1fr 1fr;
       gap: 1rem;
     }
+    @media (max-width: 640px) {
+      .form-row {
+        grid-template-columns: 1fr;
+      }
+      .page-head h1 {
+        font-size: 1.4rem;
+      }
+    }
     .form-group {
       display: flex;
       flex-direction: column;

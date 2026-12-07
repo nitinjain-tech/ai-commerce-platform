@@ -129,8 +129,8 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   styles: [`
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: 1.25rem;
       margin-bottom: 2rem;
     }
     .metric-card {
@@ -169,7 +169,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     }
     .actions-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
       gap: 1.25rem;
     }
     .action-card {

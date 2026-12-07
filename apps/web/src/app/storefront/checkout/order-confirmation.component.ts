@@ -125,6 +125,13 @@ import { Order } from '../../core/models/commerce.models';
     .actions {
       display: flex;
       gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    @media (max-width: 640px) {
+      .item-row {
+        flex-direction: column;
+        gap: 0.25rem;
+      }
     }
   `],
 })

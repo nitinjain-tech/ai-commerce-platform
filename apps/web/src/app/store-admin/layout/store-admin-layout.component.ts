@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { CommonModule } from '@angular/common';
@@ -9,55 +9,74 @@ import { CommonModule } from '@angular/common';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule],
   template: `
     <div class="admin-shell">
-      <aside class="sidebar">
+      @if (sidebarOpen()) {
+        <div class="sidebar-backdrop" (click)="closeSidebar()"></div>
+      }
+
+      <aside class="sidebar" [class.open]="sidebarOpen()">
         <div class="sidebar-header">
-          <span class="store-badge">Store Admin</span>
-          <h2 class="store-slug">{{ storeSlug }}</h2>
+          <div>
+            <span class="store-badge">Store Admin</span>
+            <h2 class="store-slug">{{ storeSlug }}</h2>
+          </div>
+          <button type="button" class="sidebar-close-btn" (click)="closeSidebar()" aria-label="Close navigation menu">
+            ✕
+          </button>
         </div>
 
         <nav class="sidebar-nav">
-          <a [routerLink]="['/admin', storeSlug]" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug]" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item" (click)="closeSidebar()">
             📊 Store Overview
           </a>
-          <a [routerLink]="['/admin', storeSlug, 'analytics']" routerLinkActive="active" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug, 'analytics']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             📈 Analytics &amp; Profit
           </a>
           <div class="nav-divider"></div>
           <span class="nav-section-title">Catalogue</span>
-          <a [routerLink]="['/admin', storeSlug, 'products']" routerLinkActive="active" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug, 'products']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             📦 Products
           </a>
-          <a [routerLink]="['/admin', storeSlug, 'categories']" routerLinkActive="active" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug, 'categories']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             📑 Categories
           </a>
-          <a [routerLink]="['/admin', storeSlug, 'inventory']" routerLinkActive="active" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug, 'inventory']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             📊 Inventory
           </a>
           <div class="nav-divider"></div>
           <span class="nav-section-title">Sales</span>
-          <a [routerLink]="['/admin', storeSlug, 'orders']" routerLinkActive="active" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug, 'orders']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             🛍️ Orders
           </a>
-          <a [routerLink]="['/admin', storeSlug, 'customers']" routerLinkActive="active" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug, 'customers']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             👥 Customers
           </a>
           <div class="nav-divider"></div>
           <span class="nav-section-title">Subscription</span>
-          <a [routerLink]="['/admin', storeSlug, 'billing']" routerLinkActive="active" class="nav-item">
+          <a [routerLink]="['/admin', storeSlug, 'billing']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             💳 Plan & Billing
           </a>
         </nav>
 
         <div class="sidebar-footer">
-          <a routerLink="/" class="btn btn-secondary w-full btn-sm">Exit Admin</a>
+          <a routerLink="/" class="btn btn-secondary w-full btn-sm" (click)="closeSidebar()">Exit Admin</a>
         </div>
       </aside>
 
       <div class="content-wrapper">
         <header class="topbar">
-          <div class="store-context-pill">
-            <span class="dot"></span>
-            <span>Store Scope: <strong>{{ storeSlug }}</strong></span>
+          <div class="topbar-left">
+            <button
+              type="button"
+              class="menu-toggle-btn"
+              (click)="toggleSidebar()"
+              aria-label="Open navigation menu"
+            >
+              ☰
+            </button>
+            <div class="store-context-pill">
+              <span class="dot"></span>
+              <span>Store: <strong>{{ storeSlug }}</strong></span>
+            </div>
           </div>
 
           <div class="topbar-user">
@@ -80,15 +99,32 @@ import { CommonModule } from '@angular/common';
     }
     .sidebar {
       width: 260px;
+      flex-shrink: 0;
       background: #1e293b;
       color: #f8fafc;
       display: flex;
       flex-direction: column;
       padding: 1.5rem 1rem;
     }
+    .sidebar-backdrop {
+      display: none;
+    }
     .sidebar-header {
       margin-bottom: 2rem;
       padding-left: 0.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .sidebar-close-btn {
+      display: none;
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #ffffff;
+      width: 30px;
+      height: 30px;
+      border-radius: 0.375rem;
+      font-size: 1rem;
     }
     .store-badge {
       font-size: 0.6875rem;
@@ -146,17 +182,38 @@ import { CommonModule } from '@angular/common';
     }
     .content-wrapper {
       flex: 1;
+      min-width: 0;
       display: flex;
       flex-direction: column;
     }
     .topbar {
-      height: 64px;
+      min-height: 64px;
       background: #ffffff;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 0.75rem;
       padding: 0 2rem;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+    .menu-toggle-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-main);
+      font-size: 1.125rem;
+      flex-shrink: 0;
     }
     .store-context-pill {
       display: flex;
@@ -164,17 +221,23 @@ import { CommonModule } from '@angular/common';
       gap: 0.5rem;
       font-size: 0.875rem;
       color: var(--text-muted);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
       background: var(--success);
+      flex-shrink: 0;
     }
     .topbar-user {
       display: flex;
       align-items: center;
-      gap: 1rem;
+      gap: 0.75rem;
+      flex-shrink: 0;
     }
     .user-name {
       font-size: 0.875rem;
@@ -191,14 +254,64 @@ import { CommonModule } from '@angular/common';
       width: 100%;
       margin: 0 auto;
     }
+    @media (max-width: 900px) {
+      .sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.5);
+        z-index: 60;
+      }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 70;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+        overflow-y: auto;
+      }
+      .sidebar.open {
+        transform: translateX(0);
+      }
+      .sidebar-close-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .menu-toggle-btn {
+        display: inline-flex;
+      }
+      .topbar {
+        padding: 0 1rem;
+      }
+      .page-container {
+        padding: 1.15rem 1rem;
+      }
+    }
+    @media (max-width: 540px) {
+      .user-name {
+        display: none;
+      }
+    }
   `]
 })
 export class StoreAdminLayoutComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly authService = inject(AuthService);
   storeSlug = '';
+  readonly sidebarOpen = signal(false);
 
   ngOnInit(): void {
     this.storeSlug = this.route.snapshot.paramMap.get('storeSlug') || '';
+  }
+
+  toggleSidebar(): void {
+    this.sidebarOpen.update((v) => !v);
+  }
+
+  closeSidebar(): void {
+    this.sidebarOpen.set(false);
   }
 }
