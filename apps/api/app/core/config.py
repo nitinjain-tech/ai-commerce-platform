@@ -4,6 +4,8 @@ from typing import List, Union
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_DEV_DEFAULT_JWT_SECRET = "development-secret-key-must-be-changed-in-production-min-32-chars"
+
 
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
@@ -24,12 +26,13 @@ class Settings(BaseSettings):
                 return True
         return bool(v)
 
-    # CORS
+    # CORS & Host Security
     CORS_ORIGINS: Union[List[str], str] = ["http://localhost:4200", "http://127.0.0.1:4200"]
+    TRUSTED_HOSTS: Union[List[str], str] = ["*"]
 
-    @field_validator("CORS_ORIGINS", mode="before")
+    @field_validator("CORS_ORIGINS", "TRUSTED_HOSTS", mode="before")
     @classmethod
-    def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+    def assemble_csv_list(cls, v: Union[str, List[str]]) -> List[str]:
         if isinstance(v, str):
             return [i.strip() for i in v.split(",") if i.strip()]
         return v
@@ -59,8 +62,10 @@ class Settings(BaseSettings):
         return v
 
     # JWT & Auth
-    JWT_SECRET_KEY: str = "development-secret-key-must-be-changed-in-production-min-32-chars"
+    JWT_SECRET_KEY: str = _DEV_DEFAULT_JWT_SECRET
     JWT_ALGORITHM: str = "HS256"
+    JWT_ISSUER: str = "ai-commerce-platform"
+    JWT_AUDIENCE: str = "commerce-api"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
@@ -68,6 +73,13 @@ class Settings(BaseSettings):
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: str = "lax"
     COOKIE_DOMAIN: Union[str, None] = None
+
+    # Security, Rate Limits & Upload Caps
+    RATE_LIMIT_ENABLED: bool = True
+    EXPOSE_API_DOCS: bool = False
+    MAX_IMAGE_UPLOAD_BYTES: int = 5 * 1024 * 1024
+    MAX_CSV_UPLOAD_BYTES: int = 2 * 1024 * 1024
+    MAX_CSV_ROWS: int = 5000
 
     # Storage
     STORAGE_BACKEND: str = "local"
@@ -84,6 +96,23 @@ class Settings(BaseSettings):
         case_sensitive=True,
         extra="ignore"
     )
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.strip().lower() in ("production", "prod")
+
+    def validate_runtime_security(self) -> None:
+        """Fail fast on insecure configuration in production deployments."""
+        if not self.is_production:
+            return
+        if self.JWT_SECRET_KEY == _DEV_DEFAULT_JWT_SECRET or len(self.JWT_SECRET_KEY.strip()) < 32:
+            raise RuntimeError(
+                "FATAL: JWT_SECRET_KEY must be overridden with >= 32 random characters in production."
+            )
+        if any(origin.strip() == "*" for origin in self.CORS_ORIGINS):
+            raise RuntimeError(
+                "FATAL: Wildcard CORS origin '*' is forbidden in production."
+            )
 
 
 @lru_cache()

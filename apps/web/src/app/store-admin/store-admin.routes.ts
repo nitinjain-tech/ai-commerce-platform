@@ -62,6 +62,7 @@ export const STORE_ADMIN_ROUTES: Routes = [
       {
         path: 'settings',
         component: StoreAdminSettingsComponent,
+        canActivate: [roleGuard('store_admin')],
       },
     ],
   },

@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
-from app.core.errors import ConflictError, UnauthorizedError
+from app.core.errors import AppException, ConflictError, UnauthorizedError
+from app.core.logging import logger
+from app.core.rate_limit import auth_failure_tracker
 from app.core.security import generate_secure_token, hash_password, hash_token, verify_password
 from app.db.rls import set_tenant_rls_context
 from app.domains.auth.models import AuditLog, Membership, RefreshToken, User
@@ -198,13 +200,29 @@ class AuthService:
         password: str,
         ip_address: Optional[str] = None,
     ) -> User:
-        user = await AuthService.get_user_by_email(session, email)
+        clean_email = email.lower().strip()
+        lock_key = f"login_fail:{clean_email}"
+        if settings.RATE_LIMIT_ENABLED:
+            failures = await auth_failure_tracker.count_in_window(lock_key, window_seconds=120)
+            if failures >= 5:
+                logger.warning(f"Account login throttled due to repeated failures for '{clean_email}' from {ip_address}")
+                raise AppException(
+                    status_code=429,
+                    title="Too Many Attempts",
+                    detail="Too many failed login attempts for this account. Please wait 2 minutes and try again.",
+                )
+
+        user = await AuthService.get_user_by_email(session, clean_email)
         if not user or not verify_password(password, user.password_hash):
+            if settings.RATE_LIMIT_ENABLED:
+                await auth_failure_tracker.record_event(lock_key, window_seconds=120)
+            logger.warning(f"Failed login attempt for '{clean_email}' from {ip_address}")
             raise UnauthorizedError(detail="Invalid email or password.")
 
         if not user.is_active:
             raise UnauthorizedError(detail="User account is deactivated.")
 
+        await auth_failure_tracker.clear(lock_key)
         await AuthService.log_audit_event(
             session=session,
             tenant_id=None,

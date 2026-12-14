@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CartService } from '../../core/services/cart.service';
@@ -9,7 +10,7 @@ import { CommonModule } from '@angular/common';
 @Component({
   selector: 'app-storefront-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, CommonModule, CartDrawerComponent],
+  imports: [RouterOutlet, RouterLink, CommonModule, FormsModule, CartDrawerComponent],
   template: `
     <div class="storefront-wrapper">
       <header class="navbar">
@@ -19,7 +20,7 @@ import { CommonModule } from '@angular/common';
               <span class="logo-badge">🛒</span>
               <span class="logo-text">{{ tenantContext.currentTenant()?.name || 'Commerce Platform' }}</span>
             </a>
-            <button type="button" class="switch-store-btn" (click)="promptSwitchStore()" title="Switch active store">
+            <button type="button" class="switch-store-btn" (click)="openSwitchStoreModal()" title="Switch active store">
               ⇄ Switch
             </button>
           </div>
@@ -84,6 +85,46 @@ import { CommonModule } from '@angular/common';
       </footer>
 
       <app-cart-drawer></app-cart-drawer>
+
+      @if (showSwitchModal()) {
+        <div class="switch-backdrop" (click)="showSwitchModal.set(false)"></div>
+        <div class="switch-dialog" role="dialog" aria-label="Switch Store">
+          <div class="switch-head">
+            <h3>Switch Storefront</h3>
+            <button type="button" class="switch-close" (click)="showSwitchModal.set(false)">✕</button>
+          </div>
+          <p class="switch-sub">
+            Enter a store slug (e.g. <code>apex-athletics</code>) to preview or shop its catalog.
+          </p>
+
+          @if (authService.memberships().length > 0) {
+            <div class="switch-chips">
+              @for (m of authService.memberships(); track m.storeSlug) {
+                <button type="button" class="switch-chip" (click)="applyStoreSwitch(m.storeSlug)">
+                  🏪 {{ m.storeName || m.storeSlug }}
+                </button>
+              }
+            </div>
+          }
+
+          <form (ngSubmit)="applyStoreSwitch(switchSlugInput)" class="switch-form">
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="switchSlugInput"
+              name="switchSlugInput"
+              placeholder="e.g. apex-athletics"
+              required
+            />
+            <div class="switch-actions">
+              <button type="button" class="btn btn-secondary btn-sm" (click)="showSwitchModal.set(false)">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm" [disabled]="!switchSlugInput.trim()">
+                Go to Store
+              </button>
+            </div>
+          </form>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -287,6 +328,75 @@ import { CommonModule } from '@angular/common';
         font-size: 1rem;
       }
     }
+    .switch-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      z-index: 90;
+    }
+    .switch-dialog {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 92%;
+      max-width: 420px;
+      background: #ffffff;
+      border-radius: 0.875rem;
+      padding: 1.35rem;
+      z-index: 100;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.2);
+    }
+    .switch-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.35rem;
+    }
+    .switch-head h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: #0f172a;
+    }
+    .switch-close {
+      background: #f1f5f9;
+      border: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    .switch-sub {
+      font-size: 0.82rem;
+      color: #64748b;
+      margin: 0 0 0.85rem;
+    }
+    .switch-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.85rem;
+    }
+    .switch-chip {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 9999px;
+      padding: 0.3rem 0.65rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    .switch-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    .switch-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
   `]
 })
 export class StorefrontLayoutComponent implements OnInit {
@@ -294,6 +404,8 @@ export class StorefrontLayoutComponent implements OnInit {
   readonly tenantContext = inject(TenantContextService);
   readonly cartService = inject(CartService);
   readonly mobileMenuOpen = signal(false);
+  readonly showSwitchModal = signal(false);
+  switchSlugInput = '';
 
   toggleMobileMenu(): void {
     this.mobileMenuOpen.update((v) => !v);
@@ -309,13 +421,16 @@ export class StorefrontLayoutComponent implements OnInit {
     });
   }
 
-  promptSwitchStore(): void {
-    const current = this.tenantContext.activeStoreSlug();
-    const target = prompt('Enter the store slug to view its storefront:', current);
-    if (target && target.trim() && target.trim().toLowerCase() !== current) {
-      const cleanSlug = target.trim().toLowerCase();
-      this.tenantContext.setActiveStoreSlug(cleanSlug);
-      window.location.href = '/?store=' + encodeURIComponent(cleanSlug);
-    }
+  openSwitchStoreModal(): void {
+    this.switchSlugInput = this.tenantContext.activeStoreSlug();
+    this.showSwitchModal.set(true);
+  }
+
+  applyStoreSwitch(rawSlug: string): void {
+    const cleanSlug = (rawSlug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!cleanSlug) return;
+    this.showSwitchModal.set(false);
+    this.tenantContext.setActiveStoreSlug(cleanSlug);
+    window.location.href = '/?store=' + encodeURIComponent(cleanSlug);
   }
 }

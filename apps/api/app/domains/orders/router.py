@@ -64,10 +64,19 @@ async def checkout(
 async def get_storefront_order(
     order_number: str = Path(..., alias="orderNumber"),
     store_slug: Optional[str] = Query(None, alias="storeSlug"),
+    token: Optional[str] = Query(None),
+    token_header: Optional[str] = Header(None, alias="X-Order-Token"),
+    current_user: Optional[User] = Depends(get_optional_current_user),
     session: AsyncSession = Depends(get_db_session),
 ):
     tenant_id = await _get_tenant_id(store_slug, session)
-    return await OrderService.get_by_order_number(session, tenant_id, order_number)
+    return await OrderService.get_authorized_storefront_order(
+        session=session,
+        tenant_id=tenant_id,
+        order_number=order_number,
+        current_user=current_user,
+        receipt_token=token_header or token,
+    )
 
 
 @customer_router.get("", response_model=List[OrderRead])

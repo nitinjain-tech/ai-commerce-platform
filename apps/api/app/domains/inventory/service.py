@@ -7,7 +7,9 @@ from typing import List, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import BadRequestError, NotFoundError
+from app.core.validation import sanitize_csv_cell
 from app.db.rls import set_tenant_rls_context
 from app.domains.catalog.models import Product, ProductVariant
 from app.domains.inventory.models import InventoryMovement
@@ -239,13 +241,13 @@ class InventoryService:
         for item in summary.items:
             value = item.price * item.inventory_quantity
             writer.writerow([
-                item.sku,
-                item.product_name,
-                item.variant_name,
+                sanitize_csv_cell(item.sku),
+                sanitize_csv_cell(item.product_name),
+                sanitize_csv_cell(item.variant_name),
                 f"{item.price:.2f}",
                 item.inventory_quantity,
                 item.low_stock_threshold,
-                item.stock_status,
+                sanitize_csv_cell(item.stock_status),
                 f"{value:.2f}",
             ])
         return output.getvalue()
@@ -253,8 +255,8 @@ class InventoryService:
     @staticmethod
     async def generate_sample_csv(session: AsyncSession, tenant_id: uuid.UUID) -> str:
         summary = await InventoryService.get_inventory_summary(session, tenant_id)
-        sku1 = summary.items[0].sku if len(summary.items) > 0 else "SKU-SAMPLE-01"
-        sku2 = summary.items[1].sku if len(summary.items) > 1 else sku1
+        sku1 = sanitize_csv_cell(summary.items[0].sku if len(summary.items) > 0 else "SKU-SAMPLE-01")
+        sku2 = sanitize_csv_cell(summary.items[1].sku if len(summary.items) > 1 else sku1)
 
         output = io.StringIO()
         writer = csv.writer(output)
@@ -289,12 +291,19 @@ class InventoryService:
                 detail="CSV must include a 'sku' column and either 'quantity_delta' or 'new_quantity'."
             )
 
+        settings = get_settings()
+        rows_list = list(reader)
+        if len(rows_list) > settings.MAX_CSV_ROWS:
+            raise BadRequestError(
+                detail=f"CSV exceeds the maximum limit of {settings.MAX_CSV_ROWS} rows per import."
+            )
+
         updated_count = 0
         sales_recorded_count = 0
         skipped_count = 0
         errors: List[str] = []
 
-        for idx, raw_row in enumerate(reader, start=2):
+        for idx, raw_row in enumerate(rows_list, start=2):
             row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw_row.items()}
             sku = row.get("sku", "")
             if not sku:

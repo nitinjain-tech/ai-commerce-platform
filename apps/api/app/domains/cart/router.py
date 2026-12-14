@@ -44,7 +44,11 @@ async def get_cart(
     cart = await CartService.find_active_cart(session, tenant_id, user_id, cart_session)
     if cart and user_id:
         await session.commit()
-    return CartService.to_cart_read(cart, cart_session, default_currency=store_currency)
+    return CartService.to_cart_read(
+        cart,
+        cart.session_token if cart else None,
+        default_currency=store_currency,
+    )
 
 
 @router.post("/items", response_model=CartRead, status_code=status.HTTP_201_CREATED)
@@ -77,7 +81,11 @@ async def update_cart_item(
         session, tenant_id, item_id, data.quantity, user_id, cart_session
     )
     await session.commit()
-    return CartService.to_cart_read(cart, cart_session, default_currency=store_currency)
+    return CartService.to_cart_read(
+        cart,
+        cart.session_token if cart else None,
+        default_currency=store_currency,
+    )
 
 
 @router.delete("/items/{itemId}", response_model=CartRead)
@@ -92,7 +100,11 @@ async def remove_cart_item(
     user_id = current_user.id if current_user else None
     cart = await CartService.remove_item(session, tenant_id, item_id, user_id, cart_session)
     await session.commit()
-    return CartService.to_cart_read(cart, cart_session, default_currency=store_currency)
+    return CartService.to_cart_read(
+        cart,
+        cart.session_token if cart else None,
+        default_currency=store_currency,
+    )
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)

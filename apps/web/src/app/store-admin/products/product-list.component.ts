@@ -1,7 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../core/services/auth.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
@@ -125,9 +126,11 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
                     <a [routerLink]="['/admin', storeSlug, 'products', p.id, 'edit']" class="btn-icon" title="Edit">
                       ✏️
                     </a>
-                    <button type="button" class="btn-icon delete" (click)="deleteProduct(p)" title="Delete">
-                      🗑️
-                    </button>
+                    @if (canDeleteProduct()) {
+                      <button type="button" class="btn-icon delete" (click)="deleteProduct(p)" title="Delete">
+                        🗑️
+                      </button>
+                    }
                   </div>
                 </td>
               </tr>
@@ -317,11 +320,20 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 export class StoreAdminProductListComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly catalogService = inject(CatalogService);
+  private readonly authService = inject(AuthService);
 
   storeSlug = '';
   readonly products = signal<ProductListItem[]>([]);
   readonly categories = signal<Category[]>([]);
   readonly isLoading = signal<boolean>(true);
+  readonly actionError = signal<string | null>(null);
+
+  readonly canDeleteProduct = computed(() => {
+    const user = this.authService.currentUser();
+    if (!user) return false;
+    if (user.isPlatformAdmin) return true;
+    return user.memberships.some((m) => m.storeSlug === this.storeSlug && m.role === 'store_admin');
+  });
 
   searchQuery = '';
   selectedCategoryId: string | null = null;

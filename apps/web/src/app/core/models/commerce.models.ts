@@ -55,6 +55,11 @@ export interface Order {
   id: string;
   orderNumber: string;
   status: 'pending' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
+  paymentStatus?: string;
+  paymentProvider?: string | null;
+  paidAmount?: number;
+  paidAt?: string | null;
+  receiptToken?: string | null;
   customerEmail: string;
   customerName: string;
   shippingAddress: ShippingAddress;
@@ -238,6 +243,17 @@ export interface StoreInsightItem {
   description: string;
 }
 
+export interface ChannelBreakdownItem {
+  channel: 'online' | 'in_store_pos' | string;
+  label: string;
+  ordersCount: number;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  marginPct: number;
+  revenueSharePct: number;
+}
+
 export interface StoreAnalyticsOverview {
   periodDays: number;
   currency?: string;
@@ -246,11 +262,13 @@ export interface StoreAnalyticsOverview {
   grossProfit: number;
   grossMarginPct: number;
   ordersCount: number;
+  pendingOrdersCount?: number;
   averageOrderValue: number;
   inventoryRetailValue: number;
   inventoryCostValue: number;
   lowStockSkusCount: number;
   outOfStockSkusCount: number;
+  channelBreakdown?: ChannelBreakdownItem[];
   revenueTrend: AnalyticsTrendPoint[];
   topSkus: SkuProfitabilityItem[];
   reorderAlerts: ReorderAlertItem[];

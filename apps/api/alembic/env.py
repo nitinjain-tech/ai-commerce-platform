@@ -13,7 +13,7 @@ from app.domains.auth.models import User, Membership, RefreshToken, AuditLog  # 
 from app.domains.jobs.models import BackgroundJob  # noqa
 from app.domains.catalog.models import Category, MediaAsset, Product, ProductImage, ProductVariant  # noqa
 from app.domains.cart.models import Cart, CartItem  # noqa
-from app.domains.orders.models import Order, OrderItem  # noqa
+from app.domains.orders.models import Order, OrderItem, WebhookEvent  # noqa
 from app.domains.inventory.models import InventoryMovement  # noqa
 from app.domains.subscriptions.models import SubscriptionPlan, TenantSubscription  # noqa
 

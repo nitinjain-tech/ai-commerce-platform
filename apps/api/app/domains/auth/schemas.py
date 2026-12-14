@@ -1,7 +1,9 @@
 import uuid
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.validation import validate_password_complexity
 
 
 class MembershipRead(BaseModel):
@@ -35,6 +37,11 @@ class UserCreate(UserBase):
     store_slug: Optional[str] = Field(None, alias="storeSlug")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, v: str) -> str:
+        return validate_password_complexity(v)
 
 
 class UserRead(UserBase):
@@ -79,3 +86,8 @@ class InviteStoreAdminRequest(BaseModel):
     role: str = Field(default="store_admin", alias="role")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, v: str) -> str:
+        return validate_password_complexity(v)

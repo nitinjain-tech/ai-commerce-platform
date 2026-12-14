@@ -12,6 +12,7 @@ from app.core.currency import format_currency
 from app.db.rls import set_tenant_rls_context
 from app.domains.analytics.schemas import (
     AnalyticsTrendPoint,
+    ChannelBreakdownItem,
     ReorderAlertItem,
     SkuProfitabilityItem,
     SlowMovingSkuItem,
@@ -83,6 +84,14 @@ class AnalyticsService:
         gross_revenue = Decimal("0.00")
         total_cogs = Decimal("0.00")
         orders_count = 0
+        pending_orders_count = sum(
+            1 for o in all_orders if o.status in ("pending", "confirmed", "packed")
+        )
+
+        channel_stats: Dict[str, Dict[str, Decimal | int]] = {
+            "online": {"orders": 0, "revenue": Decimal("0.00"), "cogs": Decimal("0.00")},
+            "in_store_pos": {"orders": 0, "revenue": Decimal("0.00"), "cogs": Decimal("0.00")},
+        }
 
         daily_buckets: Dict[str, Dict[str, Decimal | int]] = {}
         for offset in range(min(period_days, 14)):
@@ -140,6 +149,15 @@ class AnalyticsService:
 
             gross_revenue += order_rev
             total_cogs += order_cogs
+
+            is_pos = order.order_number.startswith("POS-") or (
+                isinstance(order.shipping_address, dict)
+                and order.shipping_address.get("channel") == "in_store_pos"
+            )
+            ch_key = "in_store_pos" if is_pos else "online"
+            channel_stats[ch_key]["orders"] = int(channel_stats[ch_key]["orders"]) + 1
+            channel_stats[ch_key]["revenue"] = Decimal(channel_stats[ch_key]["revenue"]) + order_rev
+            channel_stats[ch_key]["cogs"] = Decimal(channel_stats[ch_key]["cogs"]) + order_cogs
 
             day_key = created.strftime("%Y-%m-%d")
             if day_key in daily_buckets:
@@ -320,6 +338,34 @@ class AnalyticsService:
             for day, vals in sorted(daily_buckets.items())
         ]
 
+        channel_labels = {
+            "online": "Online Storefront",
+            "in_store_pos": "In-Store POS",
+        }
+        channel_breakdown: List[ChannelBreakdownItem] = []
+        for ch_key in ("online", "in_store_pos"):
+            ch_rev = Decimal(channel_stats[ch_key]["revenue"])
+            ch_cogs = Decimal(channel_stats[ch_key]["cogs"])
+            ch_profit = ch_rev - ch_cogs
+            ch_margin = round(float((ch_profit / ch_rev) * Decimal("100")), 1) if ch_rev > 0 else 0.0
+            ch_share = (
+                round(float((ch_rev / gross_revenue) * Decimal("100")), 1)
+                if gross_revenue > 0
+                else 0.0
+            )
+            channel_breakdown.append(
+                ChannelBreakdownItem(
+                    channel=ch_key,
+                    label=channel_labels[ch_key],
+                    orders_count=int(channel_stats[ch_key]["orders"]),
+                    revenue=ch_rev.quantize(Decimal("0.01")),
+                    cogs=ch_cogs.quantize(Decimal("0.01")),
+                    gross_profit=ch_profit.quantize(Decimal("0.01")),
+                    margin_pct=ch_margin,
+                    revenue_share_pct=ch_share,
+                )
+            )
+
         return StoreAnalyticsOverview(
             period_days=period_days,
             currency=store_currency,
@@ -328,11 +374,13 @@ class AnalyticsService:
             gross_profit=gross_profit.quantize(Decimal("0.01")),
             gross_margin_pct=gross_margin_pct,
             orders_count=orders_count,
+            pending_orders_count=pending_orders_count,
             average_order_value=aov,
             inventory_retail_value=inventory_retail_value.quantize(Decimal("0.01")),
             inventory_cost_value=inventory_cost_value.quantize(Decimal("0.01")),
             low_stock_skus_count=low_stock_skus_count,
             out_of_stock_skus_count=out_of_stock_skus_count,
+            channel_breakdown=channel_breakdown,
             revenue_trend=trend,
             top_skus=top_skus[:10],
             reorder_alerts=reorder_alerts[:15],

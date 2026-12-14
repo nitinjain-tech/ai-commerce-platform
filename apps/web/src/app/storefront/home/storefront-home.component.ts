@@ -8,6 +8,7 @@ import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-storefront-home',
@@ -36,7 +37,7 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
         @if (!authService.isAuthenticated()) {
           <div class="demo-login-callout">
-            @if (tenantContext.activeStoreSlug() === 'apex-athletics') {
+            @if (!isProduction && tenantContext.activeStoreSlug() === 'apex-athletics') {
               <span class="callout-title">💡 Demo Access</span>
               <div class="credentials-pills">
                 <span>Customer: <code>customer&#64;apex.local</code> / <code>Customer123!</code></span>
@@ -579,6 +580,7 @@ export class StorefrontHomeComponent implements OnInit {
   readonly authService = inject(AuthService);
   readonly tenantContext = inject(TenantContextService);
   private readonly catalogService = inject(CatalogService);
+  readonly isProduction = environment.production;
 
   readonly categories = signal<Category[]>([]);
   readonly products = signal<ProductListItem[]>([]);

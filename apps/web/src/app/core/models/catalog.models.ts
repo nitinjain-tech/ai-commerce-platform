@@ -40,17 +40,24 @@ export interface ProductVariant {
   sku: string;
   name: string;
   price?: number | null;
+  costPrice?: number | null;
+  cost_price?: number | null;
   inventoryQuantity: number;
   inventory_quantity?: number;
+  lowStockThreshold?: number;
+  low_stock_threshold?: number;
   isActive: boolean;
   is_active?: boolean;
 }
 
 export interface ProductVariantCreateRequest {
+  id?: string | null;
   sku: string;
   name: string;
   price?: number | null;
+  costPrice?: number | null;
   inventoryQuantity: number;
+  lowStockThreshold?: number;
   isActive?: boolean;
 }
 
@@ -132,4 +139,6 @@ export interface ProductUpdateRequest {
   categoryId?: string | null;
   isActive?: boolean;
   isFeatured?: boolean;
+  variants?: ProductVariantCreateRequest[];
+  images?: ProductImageCreateRequest[];
 }

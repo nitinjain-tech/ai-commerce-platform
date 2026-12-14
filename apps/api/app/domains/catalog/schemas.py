@@ -2,7 +2,9 @@ import uuid
 from decimal import Decimal
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.validation import validate_safe_media_url
 
 
 # -------------------------------------------------------------
@@ -19,6 +21,11 @@ class CategoryBase(BaseModel):
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
+    @field_validator("image_url")
+    @classmethod
+    def check_image_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_media_url(v)
+
 
 class CategoryCreate(CategoryBase):
     pass
@@ -34,6 +41,11 @@ class CategoryUpdate(BaseModel):
     sort_order: Optional[int] = Field(None, alias="sortOrder")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    @field_validator("image_url")
+    @classmethod
+    def check_image_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_media_url(v)
 
 
 class CategoryRead(CategoryBase):
@@ -60,6 +72,19 @@ class ProductVariantBase(BaseModel):
 
 class ProductVariantCreate(ProductVariantBase):
     pass
+
+
+class ProductVariantSync(BaseModel):
+    id: Optional[uuid.UUID] = None
+    sku: str = Field(..., min_length=1, max_length=64)
+    name: str = Field(..., min_length=1, max_length=255)
+    price: Optional[Decimal] = None
+    cost_price: Optional[Decimal] = Field(None, ge=0, alias="costPrice")
+    inventory_quantity: int = Field(0, ge=0, alias="inventoryQuantity")
+    low_stock_threshold: int = Field(5, ge=0, alias="lowStockThreshold")
+    is_active: bool = Field(True, alias="isActive")
+
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class ProductVariantUpdate(BaseModel):
@@ -91,6 +116,14 @@ class ProductImageBase(BaseModel):
     is_thumbnail: bool = Field(False, alias="isThumbnail")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    @field_validator("url")
+    @classmethod
+    def check_url(cls, v: str) -> str:
+        validated = validate_safe_media_url(v)
+        if not validated:
+            raise ValueError("Image URL is required.")
+        return validated
 
 
 class ProductImageCreate(ProductImageBase):
@@ -139,6 +172,8 @@ class ProductUpdate(BaseModel):
     category_id: Optional[uuid.UUID] = Field(None, alias="categoryId")
     is_active: Optional[bool] = Field(None, alias="isActive")
     is_featured: Optional[bool] = Field(None, alias="isFeatured")
+    variants: Optional[List[ProductVariantSync]] = None
+    images: Optional[List[ProductImageCreate]] = None
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

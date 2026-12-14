@@ -1,14 +1,15 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
-import { StoreAnalyticsOverview } from '../../core/models/commerce.models';
+import { ReorderAlertItem, StoreAnalyticsOverview } from '../../core/models/commerce.models';
 import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-analytics',
   standalone: true,
-  imports: [CommonModule, RouterLink, StoreCurrencyPipe],
+  imports: [CommonModule, FormsModule, RouterLink, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -80,6 +81,53 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
           </div>
         }
 
+        <!-- Sales Channel Split: Online vs In-Store POS -->
+        @if (a.channelBreakdown && a.channelBreakdown.length > 0) {
+          <div class="card insights-card">
+            <div class="section-head">
+              <h3>🏬 Sales Channel Split: Online vs. In-Store POS</h3>
+              <span class="muted-sm">Revenue &amp; profit contribution across channels</span>
+            </div>
+            <div class="channels-grid">
+              @for (ch of a.channelBreakdown; track ch.channel) {
+                <div class="channel-card" [class.pos-channel]="ch.channel === 'in_store_pos'">
+                  <div class="ch-top">
+                    <span class="ch-title">
+                      {{ ch.channel === 'in_store_pos' ? '🧾 In-Store POS' : '🌐 Online Storefront' }}
+                    </span>
+                    <span class="ch-share-pill">{{ ch.revenueSharePct }}% of revenue</span>
+                  </div>
+                  <div class="ch-stats">
+                    <div>
+                      <span class="ch-lbl">Revenue</span>
+                      <strong>{{ ch.revenue | storeCurrency: a.currency }}</strong>
+                    </div>
+                    <div>
+                      <span class="ch-lbl">Gross Profit</span>
+                      <strong class="profit-val">{{ ch.grossProfit | storeCurrency: a.currency }}</strong>
+                    </div>
+                    <div>
+                      <span class="ch-lbl">Orders</span>
+                      <strong>{{ ch.ordersCount }}</strong>
+                    </div>
+                    <div>
+                      <span class="ch-lbl">Margin</span>
+                      <strong>{{ ch.marginPct }}%</strong>
+                    </div>
+                  </div>
+                  <div class="ch-bar-track">
+                    <div
+                      class="ch-bar-fill"
+                      [class.pos-fill]="ch.channel === 'in_store_pos'"
+                      [style.width.%]="ch.revenueSharePct"
+                    ></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
         <!-- Revenue vs Profit Trend -->
         <div class="card chart-card">
           <div class="section-head">
@@ -135,6 +183,7 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
                   <th>Days Left</th>
                   <th>Suggested Reorder</th>
                   <th>Urgency</th>
+                  <th style="text-align: right;">Quick Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,6 +201,11 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
                       <span class="urgency-pill" [attr.data-urgency]="r.urgency">
                         {{ r.urgency | uppercase }}
                       </span>
+                    </td>
+                    <td style="text-align: right;">
+                      <button type="button" class="btn btn-primary btn-xs" (click)="openRestockModal(r)">
+                        + Restock
+                      </button>
                     </td>
                   </tr>
                 }
@@ -248,6 +302,39 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
           }
         </div>
       }
+    }
+
+    @if (restockItem(); as item) {
+      <div class="modal-backdrop" (click)="restockItem.set(null)"></div>
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h3>Quick Restock — {{ item.sku }}</h3>
+          <button type="button" class="close-btn" (click)="restockItem.set(null)">✕</button>
+        </div>
+        <p class="sub-txt" style="margin-bottom:1rem;">
+          {{ item.productName }} ({{ item.variantName }}) · Currently On Hand: <strong>{{ item.currentStock }}</strong>
+        </p>
+
+        @if (restockError()) {
+          <div class="alert-err">{{ restockError() }}</div>
+        }
+
+        <div class="form-group">
+          <label>Restock Quantity (+ units) *</label>
+          <input type="number" min="1" [(ngModel)]="restockQty" class="form-control" />
+        </div>
+        <div class="form-group">
+          <label>Audit Note</label>
+          <input type="text" [(ngModel)]="restockNote" class="form-control" placeholder="Supplier restock from Analytics" />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" (click)="restockItem.set(null)">Cancel</button>
+          <button type="button" class="btn btn-primary" [disabled]="restockSaving() || restockQty < 1" (click)="submitRestock()">
+            {{ restockSaving() ? 'Saving...' : 'Confirm Restock (+' + restockQty + ')' }}
+          </button>
+        </div>
+      </div>
     }
   `,
   styles: [`
@@ -431,6 +518,68 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
     }
     .subtab-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
     .empty-box, .empty-inline { padding: 2rem; text-align: center; color: #64748b; }
+    .channels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      gap: 1rem;
+    }
+    .channel-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 0.75rem;
+      padding: 1rem 1.15rem;
+      background: #f8fafc;
+      border-left: 4px solid #3b82f6;
+    }
+    .channel-card.pos-channel { border-left-color: #d97706; }
+    .ch-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.85rem;
+    }
+    .ch-title { font-weight: 700; font-size: 0.95rem; color: #0f172a; }
+    .ch-share-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #334155;
+      padding: 0.15rem 0.5rem;
+      border-radius: 9999px;
+    }
+    .ch-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.6rem;
+      margin-bottom: 0.85rem;
+    }
+    .ch-stats > div { display: flex; flex-direction: column; }
+    .ch-lbl { font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 600; }
+    .ch-stats strong { font-size: 1rem; color: #0f172a; }
+    .ch-bar-track { height: 7px; background: #e2e8f0; border-radius: 9999px; overflow: hidden; }
+    .ch-bar-fill { height: 100%; background: #3b82f6; border-radius: 9999px; }
+    .ch-bar-fill.pos-fill { background: #d97706; }
+    .btn-xs { padding: 0.25rem 0.55rem; font-size: 0.75rem; }
+    .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 90; }
+    .modal-dialog {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 92%; max-width: 440px;
+      background: #fff;
+      border-radius: 0.875rem;
+      padding: 1.5rem;
+      z-index: 100;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; }
+    .modal-header h3 { margin: 0; font-size: 1.05rem; }
+    .close-btn { background: #f1f5f9; border: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; }
+    .form-group { margin-bottom: 0.9rem; }
+    .form-group label { display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.25rem; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; }
+    .alert-err { background: #fef2f2; color: #b91c1c; padding: 0.6rem; border-radius: 0.4rem; font-size: 0.8rem; margin-bottom: 0.75rem; }
     @media (max-width: 640px) {
       .kpi-value { font-size: 1.35rem; }
       .table-header-row { padding: 1rem; }
@@ -447,6 +596,11 @@ export class StoreAdminAnalyticsDashboardComponent implements OnInit {
   readonly skuTab = signal<'top' | 'slow'>('top');
   readonly analytics = signal<StoreAnalyticsOverview | null>(null);
   readonly isLoading = signal<boolean>(true);
+  readonly restockItem = signal<ReorderAlertItem | null>(null);
+  readonly restockSaving = signal(false);
+  readonly restockError = signal<string | null>(null);
+  restockQty = 10;
+  restockNote = '';
 
   readonly maxTrendValue = computed(() => {
     const trend = this.analytics()?.revenueTrend || [];
@@ -479,5 +633,37 @@ export class StoreAdminAnalyticsDashboardComponent implements OnInit {
   barHeight(val: number): number {
     if (val <= 0) return 2;
     return Math.max(4, Math.min(100, Math.round((val / this.maxTrendValue()) * 100)));
+  }
+
+  openRestockModal(item: ReorderAlertItem): void {
+    this.restockError.set(null);
+    this.restockQty = Math.max(item.suggestedReorderQty || 10, 1);
+    this.restockNote = `Restock from Analytics alert (${item.sku})`;
+    this.restockItem.set(item);
+  }
+
+  submitRestock(): void {
+    const item = this.restockItem();
+    if (!item || this.restockQty < 1) return;
+    this.restockSaving.set(true);
+    this.restockError.set(null);
+
+    this.commerceService
+      .adjustInventory(this.storeSlug, item.variantId, {
+        movementType: 'restock',
+        quantityDelta: Number(this.restockQty),
+        note: this.restockNote || undefined,
+      })
+      .subscribe({
+        next: () => {
+          this.restockSaving.set(false);
+          this.restockItem.set(null);
+          this.loadAnalytics();
+        },
+        error: (err) => {
+          this.restockSaving.set(false);
+          this.restockError.set(err?.error?.detail || 'Failed to restock SKU.');
+        },
+      });
   }
 }

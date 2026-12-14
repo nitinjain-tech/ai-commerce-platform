@@ -50,6 +50,11 @@ class OrderRead(BaseModel):
     id: uuid.UUID
     order_number: str = Field(..., alias="orderNumber")
     status: str
+    payment_status: str = Field("unpaid", alias="paymentStatus")
+    payment_provider: Optional[str] = Field(None, alias="paymentProvider")
+    paid_amount: Decimal = Field(Decimal("0.00"), alias="paidAmount")
+    paid_at: Optional[datetime] = Field(None, alias="paidAt")
+    receipt_token: Optional[str] = Field(None, alias="receiptToken")
     customer_email: str = Field(..., alias="customerEmail")
     customer_name: str = Field(..., alias="customerName")
     shipping_address: dict = Field(..., alias="shippingAddress")

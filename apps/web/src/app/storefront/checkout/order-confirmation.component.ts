@@ -48,8 +48,20 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
           </div>
         } @else {
           <div class="card">
-            <h2>Order not found</h2>
-            <a routerLink="/" class="btn btn-primary">Back to Storefront</a>
+            <h2>{{ accessDenied() ? 'Order Access Restricted' : 'Order not found' }}</h2>
+            <p class="subtitle">
+              {{
+                accessDenied()
+                  ? 'Please sign in to the customer account used for this order or open this link from the device where you placed the order.'
+                  : 'We could not find an order matching that reference in this store.'
+              }}
+            </p>
+            <div class="actions">
+              @if (accessDenied()) {
+                <a routerLink="/login" class="btn btn-primary">Sign In</a>
+              }
+              <a routerLink="/" class="btn btn-secondary">Back to Storefront</a>
+            </div>
           </div>
         }
       }
@@ -142,6 +154,7 @@ export class OrderConfirmationComponent implements OnInit {
 
   readonly isLoading = signal(true);
   readonly order = signal<Order | null>(null);
+  readonly accessDenied = signal(false);
 
   ngOnInit(): void {
     const orderNumber = this.route.snapshot.paramMap.get('orderNumber');
@@ -151,7 +164,12 @@ export class OrderConfirmationComponent implements OnInit {
           this.order.set(o);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err) => {
+          if (err?.status === 401 || err?.status === 403) {
+            this.accessDenied.set(true);
+          }
+          this.isLoading.set(false);
+        },
       });
     } else {
       this.isLoading.set(false);

@@ -4,6 +4,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.validation import validate_password_complexity, validate_safe_media_url
+
 
 class TenantBase(BaseModel):
     name: str = Field(..., min_length=2, max_length=255)
@@ -12,6 +14,11 @@ class TenantBase(BaseModel):
     description: Optional[str] = None
     currency: str = Field(default="INR", max_length=3)
     logo_url: Optional[str] = Field(None, max_length=500, alias="logoUrl")
+
+    @field_validator("logo_url")
+    @classmethod
+    def check_logo_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_media_url(v)
 
 
 class TenantCreate(TenantBase):
@@ -26,6 +33,11 @@ class TenantUpdate(BaseModel):
     logo_url: Optional[str] = Field(None, max_length=500, alias="logoUrl")
     is_active: Optional[bool] = None
 
+    @field_validator("logo_url")
+    @classmethod
+    def check_logo_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_media_url(v)
+
 
 class StoreSettingsUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=255)
@@ -34,6 +46,11 @@ class StoreSettingsUpdate(BaseModel):
     logo_url: Optional[str] = Field(None, max_length=500, alias="logoUrl")
 
     model_config = ConfigDict(populate_by_name=True)
+
+    @field_validator("logo_url")
+    @classmethod
+    def check_logo_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_media_url(v)
 
     @field_validator("currency")
     @classmethod
@@ -77,6 +94,13 @@ class StoreStaffInviteRequest(BaseModel):
     role: Literal["store_staff", "store_admin"] = "store_staff"
 
     model_config = ConfigDict(populate_by_name=True)
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return validate_password_complexity(v)
 
 
 class StoreStaffUpdateRequest(BaseModel):

@@ -153,6 +153,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                     <th>SKU *</th>
                     <th>Variant Name *</th>
                     <th>Price Override ({{ tenantContext.currencySymbol() }})</th>
+                    <th>Cost Price ({{ tenantContext.currencySymbol() }})</th>
                     <th>Stock Qty *</th>
                     <th style="width: 40px;"></th>
                   </tr>
@@ -186,6 +187,15 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                           step="0.01"
                           class="form-control form-control-sm"
                           formControlName="price"
+                          placeholder="Optional"
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          class="form-control form-control-sm"
+                          formControlName="costPrice"
                           placeholder="Optional"
                         />
                       </td>
@@ -794,7 +804,9 @@ export class StoreAdminProductFormComponent implements OnInit {
               v.sku,
               v.name,
               v.inventoryQuantity ?? v.inventory_quantity ?? 0,
-              v.price,
+              v.price ?? null,
+              v.costPrice ?? v.cost_price ?? null,
+              v.id,
             );
           }
         } else {
@@ -826,11 +838,15 @@ export class StoreAdminProductFormComponent implements OnInit {
     name = "",
     qty = 0,
     price: number | null = null,
+    costPrice: number | null = null,
+    id: string | null = null,
   ): void {
     const group = this.fb.group({
+      id: [id],
       sku: [sku, Validators.required],
       name: [name, Validators.required],
       price: [price],
+      costPrice: [costPrice],
       inventoryQuantity: [qty, [Validators.required, Validators.min(0)]],
     });
     this.variantsArray.push(group);
@@ -902,6 +918,19 @@ export class StoreAdminProductFormComponent implements OnInit {
         categoryId: fv.categoryId,
         isActive: fv.isActive,
         isFeatured: fv.isFeatured,
+        variants: fv.variants.map((v: any) => ({
+          id: v.id || undefined,
+          sku: v.sku,
+          name: v.name,
+          price: v.price && Number(v.price) > 0 ? Number(v.price) : null,
+          costPrice: v.costPrice !== null && v.costPrice !== '' ? Number(v.costPrice) : null,
+          inventoryQuantity: Number(v.inventoryQuantity || 0),
+        })),
+        images: this.imageUrls().map((url, idx) => ({
+          url,
+          sortOrder: idx,
+          isThumbnail: idx === 0,
+        })),
       };
 
       this.catalogService
@@ -932,8 +961,9 @@ export class StoreAdminProductFormComponent implements OnInit {
         variants: fv.variants.map((v: any) => ({
           sku: v.sku,
           name: v.name,
-          price: v.price || null,
-          inventoryQuantity: v.inventoryQuantity || 0,
+          price: v.price && Number(v.price) > 0 ? Number(v.price) : null,
+          costPrice: v.costPrice !== null && v.costPrice !== '' ? Number(v.costPrice) : null,
+          inventoryQuantity: Number(v.inventoryQuantity || 0),
         })),
         images: this.imageUrls().map((url, idx) => ({
           url,

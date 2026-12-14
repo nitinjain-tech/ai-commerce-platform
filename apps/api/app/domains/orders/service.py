@@ -1,3 +1,4 @@
+import hmac
 import secrets
 import uuid
 from datetime import datetime, timezone
@@ -7,8 +8,11 @@ from typing import List, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import BadRequestError, NotFoundError
+from app.core.errors import BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError
+from app.core.payment_security import validate_order_status_transition
+from app.core.security import generate_secure_token, hash_token
 from app.db.rls import set_tenant_rls_context
+from app.domains.auth.models import User
 from app.domains.cart.service import CartService
 from app.domains.catalog.models import Product, ProductVariant
 from app.domains.inventory.service import InventoryService
@@ -19,7 +23,7 @@ from app.domains.tenants.models import Tenant
 
 def _generate_order_number(prefix: str = "ORD") -> str:
     date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
-    rand_part = secrets.token_hex(3).upper()
+    rand_part = secrets.token_hex(4).upper()
     return f"{prefix}-{date_part}-{rand_part}"
 
 
@@ -114,11 +118,15 @@ class OrderService:
                 )
             )
 
+        raw_receipt_token = generate_secure_token(32)
         order = Order(
             tenant_id=tenant_id,
             user_id=user_id,
             order_number=order_number,
             status="pending",
+            payment_status="unpaid",
+            paid_amount=Decimal("0.00"),
+            access_token_hash=hash_token(raw_receipt_token),
             customer_email=data.customer_email.lower().strip(),
             customer_name=data.customer_name.strip(),
             shipping_address=data.shipping_address.model_dump(by_alias=True),
@@ -143,6 +151,7 @@ class OrderService:
                 select(Order).where(Order.id == order.id).execution_options(populate_existing=True)
             )
         ).scalar_one()
+        refreshed.receipt_token = raw_receipt_token
         return refreshed
 
     @staticmethod
@@ -160,6 +169,62 @@ class OrderService:
         if not order:
             raise NotFoundError(detail=f"Order '{order_number}' not found.")
         return order
+
+    @staticmethod
+    async def get_authorized_storefront_order(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_number: str,
+        current_user: Optional[User] = None,
+        receipt_token: Optional[str] = None,
+    ) -> Order:
+        """
+        Enforce strict anti-enumeration & ownership check on storefront order receipt lookup.
+        Permits access only to the order's authenticated customer, store staff/admin, or a valid
+        cryptographic `receipt_token` issued at checkout.
+        """
+        clean_token = (receipt_token or "").strip()
+        if not current_user and not clean_token:
+            raise UnauthorizedError(
+                detail="Authentication or a valid order receipt token is required to view order details."
+            )
+
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        stmt = select(Order).where(
+            Order.tenant_id == tenant_id,
+            Order.order_number == order_number,
+        )
+        order = (await session.execute(stmt)).scalar_one_or_none()
+
+        is_staff_or_admin = bool(
+            current_user
+            and (
+                current_user.is_platform_admin
+                or any(
+                    m.is_active
+                    and m.tenant_id == tenant_id
+                    and m.role in ("store_admin", "store_staff")
+                    for m in current_user.memberships
+                )
+            )
+        )
+
+        if not order:
+            if is_staff_or_admin:
+                raise NotFoundError(detail=f"Order '{order_number}' not found.")
+            raise ForbiddenError(detail="You do not have permission to view this order.")
+
+        if is_staff_or_admin:
+            return order
+
+        if current_user and order.user_id and order.user_id == current_user.id:
+            return order
+
+        if clean_token and order.access_token_hash:
+            if hmac.compare_digest(hash_token(clean_token), order.access_token_hash):
+                return order
+
+        raise ForbiddenError(detail="You do not have permission to view this order.")
 
     @staticmethod
     async def list_customer_orders(
@@ -211,8 +276,7 @@ class OrderService:
         if not order:
             raise NotFoundError(detail="Order not found.")
 
-        if order.status == "cancelled" and new_status != "cancelled":
-            raise BadRequestError(detail="Cancelled orders cannot be reopened.")
+        validate_order_status_transition(order.status, new_status)
 
         # Restore inventory if transitioning into cancelled
         if new_status == "cancelled" and order.status != "cancelled":
@@ -344,6 +408,10 @@ class OrderService:
             user_id=None,
             order_number=order_number,
             status="delivered",
+            payment_status="paid",
+            payment_provider="offline_pos",
+            paid_amount=subtotal,
+            paid_at=datetime.now(timezone.utc),
             customer_email=clean_email,
             customer_name=data.customer_name.strip(),
             shipping_address={

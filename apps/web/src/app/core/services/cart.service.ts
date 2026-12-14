@@ -127,6 +127,10 @@ export class CartService {
       );
   }
 
+  private orderTokenStorageKey(orderNumber: string): string {
+    return `order_receipt_token_${orderNumber}`;
+  }
+
   checkout(payload: CheckoutRequest): Observable<Order> {
     this._isBusy.set(true);
     return this.http
@@ -135,7 +139,17 @@ export class CartService {
       })
       .pipe(
         tap({
-          next: () => {
+          next: (order) => {
+            if (order.receiptToken) {
+              try {
+                sessionStorage.setItem(
+                  this.orderTokenStorageKey(order.orderNumber),
+                  order.receiptToken
+                );
+              } catch {
+                // ignore storage quota restrictions
+              }
+            }
             this._cart.set({
               items: [],
               itemCount: 0,
@@ -151,6 +165,15 @@ export class CartService {
   }
 
   getOrderByNumber(orderNumber: string): Observable<Order> {
-    return this.http.get<Order>(`/api/v1/storefront/orders/${orderNumber}`);
+    let headers = new HttpHeaders();
+    try {
+      const token = sessionStorage.getItem(this.orderTokenStorageKey(orderNumber));
+      if (token) {
+        headers = headers.set('X-Order-Token', token);
+      }
+    } catch {
+      // ignore sessionStorage errors
+    }
+    return this.http.get<Order>(`/api/v1/storefront/orders/${orderNumber}`, { headers });
   }
 }

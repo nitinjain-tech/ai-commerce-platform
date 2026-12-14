@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, Path, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_store_role
+from app.core.config import get_settings
 from app.core.errors import BadRequestError, NotFoundError
 from app.db.session import get_db_session
 from app.domains.auth.models import User
@@ -107,7 +108,14 @@ async def import_store_inventory_csv(
     tenant_id = await _resolve_store_id(store_slug, session)
     await SubscriptionService.enforce_feature(session, tenant_id, "bulk_import")
 
-    raw = await file.read()
+    settings = get_settings()
+    raw = await file.read(settings.MAX_CSV_UPLOAD_BYTES + 1)
+    if not raw:
+        raise BadRequestError(detail="Uploaded CSV file is empty.")
+    if len(raw) > settings.MAX_CSV_UPLOAD_BYTES:
+        max_mb = max(1, settings.MAX_CSV_UPLOAD_BYTES // (1024 * 1024))
+        raise BadRequestError(detail=f"CSV file exceeds the {max_mb} MB upload limit.")
+
     try:
         csv_text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
