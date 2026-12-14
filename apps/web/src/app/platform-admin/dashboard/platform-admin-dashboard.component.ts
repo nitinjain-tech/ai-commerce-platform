@@ -69,6 +69,7 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
               <th>Slug / Identifier</th>
               <th>Custom Domain</th>
               <th>SaaS Plan</th>
+              <th>Dropshipping</th>
               <th>Storefront</th>
               <th>Actions</th>
             </tr>
@@ -112,6 +113,23 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
                   } @else {
                     <span class="badge badge-primary">Starter</span>
                   }
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    role="switch"
+                    [attr.aria-checked]="isDropshippingEnabled(t)"
+                    [disabled]="togglingTenantId() === t.id"
+                    class="dropship-toggle"
+                    [class.enabled]="isDropshippingEnabled(t)"
+                    (click)="onToggleDropshipping(t)"
+                    title="Enable or disable dropshipping features regardless of subscription plan"
+                  >
+                    <span class="toggle-knob"></span>
+                    <span class="toggle-text">
+                      {{ isDropshippingEnabled(t) ? 'ON' : 'OFF' }}
+                    </span>
+                  </button>
                 </td>
                 <td>
                   <div class="storefront-links">
@@ -564,6 +582,39 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
     }
     .btn-approve { background: #16a34a; color: #fff; }
     .btn-reject { background: #dc2626; color: #fff; }
+    .dropship-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.2rem 0.55rem 0.2rem 0.25rem;
+      border-radius: 9999px;
+      border: 1px solid #cbd5e1;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .dropship-toggle.enabled {
+      background: #ecfdf5;
+      border-color: #16a34a;
+      color: #15803d;
+    }
+    .dropship-toggle:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .toggle-knob {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #94a3b8;
+      transition: background 0.15s ease;
+    }
+    .dropship-toggle.enabled .toggle-knob {
+      background: #16a34a;
+    }
   `]
 })
 export class PlatformAdminDashboardComponent implements OnInit {
@@ -580,6 +631,7 @@ export class PlatformAdminDashboardComponent implements OnInit {
   readonly modalMode = signal<ModalMode>('none');
   readonly successMessage = signal<string>('');
   readonly modalError = signal<string>('');
+  readonly togglingTenantId = signal<string | null>(null);
 
   readonly currencyOptions = SUPPORTED_CURRENCIES;
 
@@ -618,6 +670,31 @@ export class PlatformAdminDashboardComponent implements OnInit {
 
   getSubForTenant(tenantId: string): PlatformTenantSubscriptionSummary | undefined {
     return this.subOverview()?.subscriptions.find((s) => s.tenantId === tenantId);
+  }
+
+  isDropshippingEnabled(t: Tenant): boolean {
+    return Boolean(t.dropshippingEnabled ?? t.dropshipping_enabled ?? false);
+  }
+
+  onToggleDropshipping(tenant: Tenant): void {
+    const nextState = !this.isDropshippingEnabled(tenant);
+    this.togglingTenantId.set(tenant.id);
+    this.commerceService
+      .updatePlatformTenant(tenant.id, { dropshippingEnabled: nextState })
+      .subscribe({
+        next: (updated) => {
+          tenant.dropshippingEnabled = updated.dropshippingEnabled ?? nextState;
+          tenant.dropshipping_enabled = updated.dropshipping_enabled ?? nextState;
+          this.togglingTenantId.set(null);
+          this.successMessage.set(
+            `Dropshipping ${nextState ? 'ENABLED' : 'DISABLED'} for '${tenant.name}'.`
+          );
+          setTimeout(() => this.successMessage.set(''), 5000);
+        },
+        error: () => {
+          this.togglingTenantId.set(null);
+        },
+      });
   }
 
   onPlanChange(tenant: Tenant, planCode: string): void {

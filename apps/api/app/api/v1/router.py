@@ -14,6 +14,7 @@ from app.domains.catalog.router import (
     router as catalog_router,
 )
 from app.domains.customers.router import admin_router as admin_customers_router
+from app.domains.dropshipping.router import admin_router as admin_dropshipping_router
 from app.domains.inventory.router import admin_router as admin_inventory_router
 from app.domains.jobs.router import router as jobs_router
 from app.domains.orders.router import (
@@ -54,6 +55,7 @@ api_v1_router.include_router(admin_orders_router)
 api_v1_router.include_router(admin_inventory_router)
 api_v1_router.include_router(admin_analytics_router)
 api_v1_router.include_router(admin_customers_router)
+api_v1_router.include_router(admin_dropshipping_router)
 api_v1_router.include_router(public_subscription_router)
 api_v1_router.include_router(admin_subscription_router)
 api_v1_router.include_router(platform_subscription_router)

@@ -54,6 +54,9 @@ def create_access_token(
         "email": email,
         "is_platform_admin": is_platform_admin,
         "memberships": formatted_memberships,
+        "iss": settings.JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE,
+        "jti": str(uuid.uuid4()),
         "iat": now,
         "exp": expire,
     }
@@ -72,6 +75,8 @@ def decode_access_token(token: str) -> TokenPayload:
             token,
             settings.JWT_SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],
+            issuer=settings.JWT_ISSUER,
+            audience=settings.JWT_AUDIENCE,
         )
         return TokenPayload(**decoded)
     except jwt.ExpiredSignatureError:

@@ -18,6 +18,7 @@ os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-runs-only-min-32-char
 
 import app.db.session as db_session
 import app.tenants.middleware as tenant_middleware
+from app.core.rate_limit import auth_failure_tracker, rate_limiter
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_db_session
@@ -48,9 +49,13 @@ tenant_middleware.async_session_maker = TestingSessionLocal
 
 @pytest.fixture
 async def setup_test_db():
+    await rate_limiter.clear()
+    await auth_failure_tracker.clear()
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
+    await rate_limiter.clear()
+    await auth_failure_tracker.clear()
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
 

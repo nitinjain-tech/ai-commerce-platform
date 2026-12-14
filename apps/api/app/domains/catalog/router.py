@@ -6,7 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_store_role
+from app.core.config import get_settings
 from app.core.errors import BadRequestError, NotFoundError
+from app.core.validation import CONTENT_TYPE_BY_EXT, SAFE_MEDIA_MIME_TYPES, validate_and_sniff_image
 from app.db.rls import set_tenant_rls_context
 from app.db.session import get_db_session
 from app.domains.auth.models import User
@@ -23,6 +25,7 @@ from app.domains.catalog.schemas import (
     ProductUpdate,
     ProductVariantCreate,
     ProductVariantRead,
+    ProductVariantUpdate,
 )
 from app.domains.catalog.service import CatalogService
 from app.domains.tenants.service import TenantService
@@ -34,15 +37,9 @@ admin_router = APIRouter(prefix="/admin/stores/{storeSlug}/catalog", tags=["Stor
 storage_router = APIRouter(prefix="/admin/stores/{storeSlug}/storage", tags=["Store Admin Storage"])
 media_router = APIRouter(prefix="/media", tags=["Media"])
 storage_provider = LocalStorageProvider()
+settings = get_settings()
 
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-CONTENT_TYPE_BY_EXT = {
-    "jpg": "image/jpeg",
-    "jpeg": "image/jpeg",
-    "png": "image/png",
-    "webp": "image/webp",
-    "gif": "image/gif",
-}
+MAX_UPLOAD_BYTES = settings.MAX_IMAGE_UPLOAD_BYTES
 
 
 async def get_target_tenant_id(
@@ -270,6 +267,47 @@ async def admin_add_image(
     return image
 
 
+@admin_router.put("/products/{productId}/variants/{variantId}", response_model=ProductVariantRead)
+async def admin_update_variant(
+    productId: uuid.UUID,
+    variantId: uuid.UUID,
+    data: ProductVariantUpdate,
+    storeSlug: str = Path(...),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    tenant_id = await get_target_tenant_id(storeSlug, session)
+    variant = await CatalogService.update_variant(session, tenant_id, productId, variantId, data)
+    await session.commit()
+    return variant
+
+
+@admin_router.delete("/products/{productId}/variants/{variantId}", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_delete_variant(
+    productId: uuid.UUID,
+    variantId: uuid.UUID,
+    storeSlug: str = Path(...),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    tenant_id = await get_target_tenant_id(storeSlug, session)
+    await CatalogService.delete_variant(session, tenant_id, productId, variantId)
+    await session.commit()
+
+
+@admin_router.delete("/products/{productId}/images/{imageId}", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_delete_image(
+    productId: uuid.UUID,
+    imageId: uuid.UUID,
+    storeSlug: str = Path(...),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    tenant_id = await get_target_tenant_id(storeSlug, session)
+    await CatalogService.delete_image(session, tenant_id, productId, imageId)
+    await session.commit()
+
+
 # =================================================================
 # 3. MEDIA UPLOAD ENDPOINT
 # =================================================================
@@ -281,35 +319,37 @@ async def upload_image(
     current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
     session: AsyncSession = Depends(get_db_session),
 ):
-    # Validate extension
     filename = file.filename or "uploaded.jpg"
-    ext = filename.split(".")[-1].lower() if "." in filename else "jpg"
+    ext = filename.split(".")[-1].lower() if "." in filename else ""
     if ext not in CONTENT_TYPE_BY_EXT:
         raise BadRequestError(detail="Only image files (jpg, png, webp, gif) are permitted.")
 
-    raw_bytes = await file.read()
+    raw_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
     if not raw_bytes:
         raise BadRequestError(detail="Uploaded file is empty.")
     if len(raw_bytes) > MAX_UPLOAD_BYTES:
         raise BadRequestError(detail="Image exceeds the 5 MB upload limit.")
 
+    # Sniff real binary magic bytes & strip/reject polyglots; never trust client Content-Type
+    verified_content_type = validate_and_sniff_image(raw_bytes, ext)
+
     tenant_id = await get_target_tenant_id(storeSlug, session)
     await set_tenant_rls_context(session, tenant_id=tenant_id)
 
-    content_type = file.content_type or CONTENT_TYPE_BY_EXT[ext]
     asset_id = uuid.uuid4()
+    safe_filename = f"{asset_id}.{ext}"
     asset = MediaAsset(
         id=asset_id,
         tenant_id=tenant_id,
-        filename=filename[:255],
-        content_type=content_type[:128],
+        filename=safe_filename[:255],
+        content_type=verified_content_type[:128],
         size_bytes=len(raw_bytes),
         data=raw_bytes,
     )
     session.add(asset)
     await session.commit()
 
-    return {"url": f"/api/v1/media/{asset_id}", "filename": filename}
+    return {"url": f"/api/v1/media/{asset_id}", "filename": safe_filename}
 
 
 @media_router.get("/{mediaId}")
@@ -324,8 +364,18 @@ async def get_media_asset(
     if not asset:
         raise NotFoundError(detail="Media asset not found.")
 
+    is_safe_img = asset.content_type in SAFE_MEDIA_MIME_TYPES
+    media_type = asset.content_type if is_safe_img else "application/octet-stream"
+    headers = {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox;",
+    }
+    if not is_safe_img:
+        headers["Content-Disposition"] = 'attachment; filename="download.bin"'
+
     return Response(
         content=asset.data,
-        media_type=asset.content_type,
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        media_type=media_type,
+        headers=headers,
     )

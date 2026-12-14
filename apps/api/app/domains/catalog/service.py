@@ -5,7 +5,7 @@ from typing import List, Optional
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import BadRequestError, ConflictError, NotFoundError
 from app.db.rls import set_tenant_rls_context
 from app.domains.catalog.models import Category, Product, ProductImage, ProductVariant
 from app.domains.catalog.schemas import (
@@ -16,6 +16,7 @@ from app.domains.catalog.schemas import (
     ProductListItem,
     ProductUpdate,
     ProductVariantCreate,
+    ProductVariantUpdate,
 )
 
 
@@ -193,6 +194,7 @@ class CatalogService:
                 thumb = p.images[0].url
 
             total_inv = sum(v.inventory_quantity for v in p.variants) if p.variants else 0
+            has_untracked = any(v.is_active and not v.track_inventory for v in p.variants)
 
             items.append(
                 ProductListItem(
@@ -205,10 +207,13 @@ class CatalogService:
                     currency=p.currency,
                     categoryId=p.category_id,
                     categoryName=p.category.name if p.category else None,
+                    fulfillmentType=p.fulfillment_type,
+                    supplierId=p.supplier_id,
                     isActive=p.is_active,
                     isFeatured=p.is_featured,
                     thumbnailUrl=thumb,
                     totalInventory=total_inv,
+                    hasUntrackedStock=has_untracked,
                 )
             )
         return items
@@ -220,9 +225,13 @@ class CatalogService:
         product_id: uuid.UUID,
     ) -> Optional[Product]:
         await set_tenant_rls_context(session, tenant_id=tenant_id)
-        stmt = select(Product).where(
-            Product.tenant_id == tenant_id,
-            Product.id == product_id,
+        stmt = (
+            select(Product)
+            .where(
+                Product.tenant_id == tenant_id,
+                Product.id == product_id,
+            )
+            .execution_options(populate_existing=True)
         )
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
@@ -258,7 +267,24 @@ class CatalogService:
             raise ConflictError(detail=f"Product with slug '{data.slug}' already exists in this store.")
 
         from app.core.currency import normalize_currency_code
+        from app.domains.dropshipping.models import Supplier
+        from app.domains.dropshipping.service import DropshippingService
         from app.domains.tenants.models import Tenant
+
+        if data.fulfillment_type == "dropship":
+            await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+        if data.supplier_id:
+            await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+            sup = (
+                await session.execute(
+                    select(Supplier.id).where(
+                        Supplier.tenant_id == tenant_id,
+                        Supplier.id == data.supplier_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if not sup:
+                raise NotFoundError(detail="Selected supplier was not found in this store.")
 
         product_currency = data.currency
         if not product_currency:
@@ -272,6 +298,8 @@ class CatalogService:
         product = Product(
             tenant_id=tenant_id,
             category_id=data.category_id,
+            supplier_id=data.supplier_id,
+            fulfillment_type=data.fulfillment_type,
             name=data.name,
             slug=data.slug,
             description=data.description,
@@ -314,6 +342,10 @@ class CatalogService:
                 cost_price=v.cost_price,
                 inventory_quantity=v.inventory_quantity,
                 low_stock_threshold=v.low_stock_threshold,
+                track_inventory=v.track_inventory,
+                supplier_sku=v.supplier_sku,
+                supplier_shipping_cost=v.supplier_shipping_cost,
+                supplier_product_url=v.supplier_product_url,
                 is_active=v.is_active,
             )
             session.add(variant)
@@ -371,10 +403,163 @@ class CatalogService:
             product.currency = data.currency
         if data.category_id is not None:
             product.category_id = data.category_id
+        if data.fulfillment_type is not None:
+            if data.fulfillment_type == "dropship":
+                from app.domains.dropshipping.service import DropshippingService
+
+                await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+            product.fulfillment_type = data.fulfillment_type
+            if data.fulfillment_type == "in_house":
+                product.supplier_id = None
+        if "supplier_id" in data.model_fields_set:
+            if data.supplier_id is not None:
+                from app.domains.dropshipping.models import Supplier
+                from app.domains.dropshipping.service import DropshippingService
+
+                await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+                sup = (
+                    await session.execute(
+                        select(Supplier.id).where(
+                            Supplier.tenant_id == tenant_id,
+                            Supplier.id == data.supplier_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if not sup:
+                    raise NotFoundError(detail="Selected supplier was not found in this store.")
+            product.supplier_id = data.supplier_id
         if data.is_active is not None:
             product.is_active = data.is_active
         if data.is_featured is not None:
             product.is_featured = data.is_featured
+
+        # Sync variants if provided
+        if data.variants is not None:
+            if len(data.variants) == 0:
+                raise BadRequestError(detail="A product must keep at least one variant / SKU.")
+
+            from app.domains.inventory.models import InventoryMovement
+            from app.domains.subscriptions.service import SubscriptionService
+
+            existing_by_id = {v.id: v for v in product.variants}
+            existing_by_sku = {v.sku: v for v in product.variants}
+
+            incoming_skus = [v.sku.strip() for v in data.variants]
+            if len(incoming_skus) != len(set(incoming_skus)):
+                raise ConflictError(detail="Duplicate SKUs are not allowed within the same product.")
+
+            adding_skus = max(0, len(data.variants) - len(product.variants))
+            if adding_skus > 0:
+                await SubscriptionService.enforce_product_and_sku_limits(
+                    session, tenant_id, adding_products=0, adding_skus=adding_skus
+                )
+
+            retained_ids = set()
+            for v_in in data.variants:
+                sku_clean = v_in.sku.strip()
+                conflict_sku = (
+                    await session.execute(
+                        select(ProductVariant.id).where(
+                            ProductVariant.tenant_id == tenant_id,
+                            ProductVariant.sku == sku_clean,
+                            ProductVariant.product_id != product.id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if conflict_sku:
+                    raise ConflictError(
+                        detail=f"A variant with SKU '{sku_clean}' already exists in this store."
+                    )
+
+                matched = (
+                    existing_by_id.get(v_in.id)
+                    if v_in.id is not None
+                    else None
+                ) or existing_by_sku.get(sku_clean)
+
+                norm_price = v_in.price if (v_in.price is not None and v_in.price > 0) else None
+                if matched:
+                    retained_ids.add(matched.id)
+                    old_qty = matched.inventory_quantity
+                    new_qty = max(int(v_in.inventory_quantity), 0)
+                    matched.sku = sku_clean
+                    matched.name = v_in.name.strip()
+                    matched.price = norm_price
+                    matched.cost_price = v_in.cost_price
+                    matched.low_stock_threshold = v_in.low_stock_threshold
+                    matched.track_inventory = v_in.track_inventory
+                    matched.supplier_sku = v_in.supplier_sku
+                    matched.supplier_shipping_cost = v_in.supplier_shipping_cost
+                    matched.supplier_product_url = v_in.supplier_product_url
+                    matched.is_active = v_in.is_active
+                    if new_qty != old_qty:
+                        matched.inventory_quantity = new_qty
+                        session.add(
+                            InventoryMovement(
+                                tenant_id=tenant_id,
+                                variant_id=matched.id,
+                                movement_type="manual_adjustment",
+                                quantity_delta=new_qty - old_qty,
+                                previous_quantity=old_qty,
+                                new_quantity=new_qty,
+                                reference_type="manual",
+                                note="Adjusted via Product Edit",
+                            )
+                        )
+                else:
+                    new_qty = max(int(v_in.inventory_quantity), 0)
+                    new_var = ProductVariant(
+                        tenant_id=tenant_id,
+                        product_id=product.id,
+                        sku=sku_clean,
+                        name=v_in.name.strip(),
+                        price=norm_price,
+                        cost_price=v_in.cost_price,
+                        inventory_quantity=new_qty,
+                        low_stock_threshold=v_in.low_stock_threshold,
+                        track_inventory=v_in.track_inventory,
+                        supplier_sku=v_in.supplier_sku,
+                        supplier_shipping_cost=v_in.supplier_shipping_cost,
+                        supplier_product_url=v_in.supplier_product_url,
+                        is_active=v_in.is_active,
+                    )
+                    session.add(new_var)
+                    await session.flush()
+                    retained_ids.add(new_var.id)
+                    if new_qty > 0:
+                        session.add(
+                            InventoryMovement(
+                                tenant_id=tenant_id,
+                                variant_id=new_var.id,
+                                movement_type="restock",
+                                quantity_delta=new_qty,
+                                previous_quantity=0,
+                                new_quantity=new_qty,
+                                reference_type="manual",
+                                note="Opening stock from Product Edit",
+                            )
+                        )
+
+            for old_var in list(product.variants):
+                if old_var.id not in retained_ids:
+                    await session.delete(old_var)
+
+        # Sync product images if provided
+        if data.images is not None:
+            for old_img in list(product.images):
+                await session.delete(old_img)
+            await session.flush()
+            for idx, img in enumerate(data.images):
+                session.add(
+                    ProductImage(
+                        tenant_id=tenant_id,
+                        product_id=product.id,
+                        url=img.url,
+                        alt_text=img.alt_text,
+                        sort_order=idx,
+                        is_thumbnail=(idx == 0),
+                    )
+                )
 
         await session.flush()
         return await CatalogService.get_product_by_id(session, tenant_id, product.id)
@@ -445,3 +630,107 @@ class CatalogService:
         session.add(image)
         await session.flush()
         return image
+
+    @staticmethod
+    async def update_variant(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        product_id: uuid.UUID,
+        variant_id: uuid.UUID,
+        data: ProductVariantUpdate,
+    ) -> ProductVariant:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        variant = (
+            await session.execute(
+                select(ProductVariant).where(
+                    ProductVariant.tenant_id == tenant_id,
+                    ProductVariant.product_id == product_id,
+                    ProductVariant.id == variant_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if not variant:
+            raise NotFoundError(detail="Variant not found.")
+
+        if data.sku is not None and data.sku.strip() != variant.sku:
+            clean_sku = data.sku.strip()
+            existing_sku = (
+                await session.execute(
+                    select(ProductVariant.id).where(
+                        ProductVariant.tenant_id == tenant_id,
+                        ProductVariant.sku == clean_sku,
+                        ProductVariant.id != variant.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_sku:
+                raise ConflictError(detail=f"SKU '{clean_sku}' already exists in this store.")
+            variant.sku = clean_sku
+
+        if data.name is not None:
+            variant.name = data.name.strip()
+        if data.price is not None:
+            variant.price = data.price if data.price > 0 else None
+        if data.cost_price is not None:
+            variant.cost_price = data.cost_price
+        if data.inventory_quantity is not None:
+            variant.inventory_quantity = max(data.inventory_quantity, 0)
+        if data.low_stock_threshold is not None:
+            variant.low_stock_threshold = data.low_stock_threshold
+        if data.track_inventory is not None:
+            variant.track_inventory = data.track_inventory
+        if data.supplier_sku is not None:
+            variant.supplier_sku = data.supplier_sku
+        if data.supplier_shipping_cost is not None:
+            variant.supplier_shipping_cost = data.supplier_shipping_cost
+        if data.supplier_product_url is not None:
+            variant.supplier_product_url = data.supplier_product_url
+        if data.is_active is not None:
+            variant.is_active = data.is_active
+
+        await session.flush()
+        return variant
+
+    @staticmethod
+    async def delete_variant(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        product_id: uuid.UUID,
+        variant_id: uuid.UUID,
+    ) -> None:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        variant = (
+            await session.execute(
+                select(ProductVariant).where(
+                    ProductVariant.tenant_id == tenant_id,
+                    ProductVariant.product_id == product_id,
+                    ProductVariant.id == variant_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if not variant:
+            raise NotFoundError(detail="Variant not found.")
+        await session.delete(variant)
+        await session.flush()
+
+    @staticmethod
+    async def delete_image(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        product_id: uuid.UUID,
+        image_id: uuid.UUID,
+    ) -> None:
+        await set_tenant_rls_context(session, tenant_id=tenant_id)
+        image = (
+            await session.execute(
+                select(ProductImage).where(
+                    ProductImage.tenant_id == tenant_id,
+                    ProductImage.product_id == product_id,
+                    ProductImage.id == image_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if not image:
+            raise NotFoundError(detail="Image not found.")
+        await session.delete(image)
+        await session.flush()

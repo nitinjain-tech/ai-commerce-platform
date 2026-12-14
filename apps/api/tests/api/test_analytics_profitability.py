@@ -146,3 +146,68 @@ async def test_store_profitability_and_inventory_analytics(
 
     # Insights generated
     assert len(data["insights"]) >= 2
+
+    # Record an offline POS sale for v2 and verify Online vs In-Store POS channelBreakdown
+    pos_res = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/orders/offline-sale",
+        json={
+            "customerName": "Walk-in Athlete",
+            "items": [{"variantId": str(v2.id), "quantity": 2}],
+        },
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert pos_res.status_code == 201
+
+    analytics_res_2 = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/analytics?days=30",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert analytics_res_2.status_code == 200
+    d2 = analytics_res_2.json()
+    assert d2["pendingOrdersCount"] == 1
+    channels = {c["channel"]: c for c in d2["channelBreakdown"]}
+    assert channels["online"]["ordersCount"] == 1
+    assert Decimal(str(channels["online"]["revenue"])) == Decimal("800.00")
+    assert channels["in_store_pos"]["ordersCount"] == 1
+    assert Decimal(str(channels["in_store_pos"]["revenue"])) == Decimal("120.00")
+
+    # Verify PUT /catalog/products/{id} persists variant additions/updates and images
+    edit_res = await client.put(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/catalog/products/{p1.id}",
+        json={
+            "name": "Pro Runner v2",
+            "basePrice": 110.00,
+            "costPrice": 42.00,
+            "variants": [
+                {
+                    "id": str(v1.id),
+                    "sku": "RUN-01",
+                    "name": "Size 10",
+                    "price": 115.00,
+                    "costPrice": 43.00,
+                    "inventoryQuantity": 5,
+                    "lowStockThreshold": 4,
+                    "isActive": True,
+                },
+                {
+                    "sku": "RUN-02",
+                    "name": "Size 11",
+                    "costPrice": 44.00,
+                    "inventoryQuantity": 12,
+                    "lowStockThreshold": 4,
+                    "isActive": True,
+                },
+            ],
+            "images": [
+                {"url": "https://cdn.example.com/runner-v2.jpg", "isThumbnail": True, "sortOrder": 0}
+            ],
+        },
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert edit_res.status_code == 200
+    edited = edit_res.json()
+    assert edited["name"] == "Pro Runner v2"
+    assert len(edited["variants"]) == 2
+    assert any(v["sku"] == "RUN-02" and Decimal(str(v["costPrice"])) == Decimal("44.00") for v in edited["variants"])
+    assert len(edited["images"]) == 1
+    assert edited["images"][0]["url"] == "https://cdn.example.com/runner-v2.jpg"

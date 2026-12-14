@@ -8,6 +8,7 @@ import { CatalogService } from '../../core/services/catalog.service';
 import { Category, ProductListItem } from '../../core/models/catalog.models';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-storefront-home',
@@ -36,7 +37,7 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
         @if (!authService.isAuthenticated()) {
           <div class="demo-login-callout">
-            @if (tenantContext.activeStoreSlug() === 'apex-athletics') {
+            @if (!isProduction && tenantContext.activeStoreSlug() === 'apex-athletics') {
               <span class="callout-title">💡 Demo Access</span>
               <div class="credentials-pills">
                 <span>Customer: <code>customer&#64;apex.local</code> / <code>Customer123!</code></span>
@@ -173,7 +174,11 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
                 </div>
 
                 <div class="inventory-status">
-                  @if ((prod.totalInventory || prod.total_inventory || 0) > 0) {
+                  @if (prod.hasUntrackedStock || prod.has_untracked_stock) {
+                    <span class="status-badge in-stock">
+                      ● Available (Direct Dispatch)
+                    </span>
+                  } @else if ((prod.totalInventory || prod.total_inventory || 0) > 0) {
                     <span class="status-badge in-stock">
                       ● In Stock ({{ prod.totalInventory || prod.total_inventory }} available)
                     </span>
@@ -579,6 +584,7 @@ export class StorefrontHomeComponent implements OnInit {
   readonly authService = inject(AuthService);
   readonly tenantContext = inject(TenantContextService);
   private readonly catalogService = inject(CatalogService);
+  readonly isProduction = environment.production;
 
   readonly categories = signal<Category[]>([]);
   readonly products = signal<ProductListItem[]>([]);

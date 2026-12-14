@@ -25,7 +25,8 @@ RUN rm -rf /usr/share/nginx/html/*
 # Copy Angular build output
 COPY --from=builder /app/dist/web/browser /usr/share/nginx/html
 
-# Copy custom nginx config (SPA routing support)
+# Copy custom nginx config (SPA routing + security headers)
+COPY infra/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY infra/nginx/nginx.conf /etc/nginx/conf.d/default.conf
 
 # Non-root friendly: nginx listens on 8080 (see nginx.conf)

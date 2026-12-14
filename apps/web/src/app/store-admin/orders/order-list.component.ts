@@ -133,6 +133,14 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             @if (o.shippingAddress.line2) { , {{ o.shippingAddress.line2 }} }<br />
             {{ o.shippingAddress.city }}, {{ o.shippingAddress.state }} {{ o.shippingAddress.postalCode }}, {{ o.shippingAddress.country }}
           </p>
+          @if (o.carrier || o.trackingNumber) {
+            <p style="margin-top:0.5rem;font-size:0.825rem;color:#0f766e;">
+              🚚 <strong>Tracking:</strong> {{ o.carrier || 'Carrier' }} — {{ o.trackingNumber || 'Pending' }}
+              @if (o.trackingUrl) {
+                · <a [href]="o.trackingUrl" target="_blank" rel="noopener noreferrer">Track Package ↗</a>
+              }
+            </p>
+          }
         </div>
 
         <div class="items-list">
@@ -140,7 +148,12 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             <div class="item-row">
               <div>
                 <strong>{{ item.productName }}</strong>
-                <div class="cust-email">{{ item.variantName }} ({{ item.sku }}) × {{ item.quantity }}</div>
+                <div class="cust-email">
+                  {{ item.variantName }} ({{ item.sku }}) × {{ item.quantity }}
+                  @if (item.fulfillmentStatus && item.fulfillmentStatus !== 'in_house') {
+                    · <span>🚚 {{ item.supplierName || 'Dropship' }} ({{ item.fulfillmentStatus }})</span>
+                  }
+                </div>
               </div>
               <strong>{{ item.lineTotal | storeCurrency: o.currency }}</strong>
             </div>
@@ -150,17 +163,22 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             <strong>{{ o.totalAmount | storeCurrency: o.currency }}</strong>
           </div>
         </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:0.6rem;margin-top:1.25rem;">
+          <button type="button" class="btn btn-secondary" (click)="printReceipt(o)">🖨️ Print Receipt</button>
+          <button type="button" class="btn btn-primary" (click)="selectedOrder.set(null)">Close</button>
+        </div>
       </div>
     }
 
     @if (showPosModal()) {
       <div class="modal-backdrop" (click)="showPosModal.set(false)"></div>
-      <div class="modal-dialog">
+      <div class="modal-dialog pos-modal">
         <div class="modal-header">
           <h3>🧾 Record Offline / In-Store Sale</h3>
           <button type="button" class="close-btn" (click)="showPosModal.set(false)">✕</button>
         </div>
-        <p class="modal-sub">Deducts SKU stock and adds revenue/profit directly to Analytics.</p>
+        <p class="modal-sub">Add one or more SKUs sold in-store. Deducts stock and adds profit to Analytics.</p>
 
         @if (posError()) {
           <div style="background:#fef2f2;color:#b91c1c;padding:0.65rem;border-radius:0.4rem;font-size:0.8rem;margin-bottom:0.75rem;">
@@ -168,45 +186,70 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
           </div>
         }
 
-        <div style="display:flex;flex-direction:column;gap:0.75rem;margin-bottom:1rem;">
-          <div>
-            <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Product / SKU *</label>
-            <select [(ngModel)]="posVariantId" (ngModelChange)="onPosSkuChange($event)" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;">
-              <option value="">-- Select SKU --</option>
-              @for (sku of availableSkus(); track sku.variantId) {
-                <option [value]="sku.variantId" [disabled]="sku.inventoryQuantity <= 0">
-                  {{ sku.productName }} ({{ sku.variantName }} · {{ sku.sku }}) — {{ sku.inventoryQuantity }} in stock · {{ sku.price | storeCurrency }}
-                </option>
-              }
-            </select>
-          </div>
+        <div class="pos-lines-wrap">
+          @for (line of posLines; track $index; let idx = $index) {
+            <div class="pos-line-card">
+              <div class="pos-line-head">
+                <strong>Item #{{ idx + 1 }}</strong>
+                @if (posLines.length > 1) {
+                  <button type="button" class="remove-line-btn" (click)="removePosLine(idx)">✕ Remove</button>
+                }
+              </div>
 
-          <div class="pos-grid-2">
-            <div>
-              <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Quantity *</label>
-              <input type="number" min="1" [(ngModel)]="posQty" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;" />
+              <div style="margin-bottom:0.55rem;">
+                <label class="pos-lbl">Product / SKU *</label>
+                <select
+                  [(ngModel)]="line.variantId"
+                  (ngModelChange)="onPosSkuChange(line, $event)"
+                  class="pos-input"
+                >
+                  <option value="">-- Select SKU --</option>
+                  @for (sku of availableSkus(); track sku.variantId) {
+                    <option [value]="sku.variantId" [disabled]="sku.inventoryQuantity <= 0">
+                      {{ sku.productName }} ({{ sku.variantName }} · {{ sku.sku }}) — {{ sku.inventoryQuantity }} in stock · {{ sku.price | storeCurrency }}
+                    </option>
+                  }
+                </select>
+              </div>
+
+              <div class="pos-grid-2">
+                <div>
+                  <label class="pos-lbl">Quantity *</label>
+                  <input type="number" min="1" [(ngModel)]="line.quantity" class="pos-input" />
+                </div>
+                <div>
+                  <label class="pos-lbl">Unit Price ({{ tenantContext.currencySymbol() }})</label>
+                  <input type="number" step="0.01" min="0" [(ngModel)]="line.unitPrice" class="pos-input" />
+                </div>
+              </div>
             </div>
-            <div>
-              <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Unit Price ({{ tenantContext.currencySymbol() }})</label>
-              <input type="number" step="0.01" min="0" [(ngModel)]="posPrice" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;" />
-            </div>
-          </div>
+          }
 
-          <div>
-            <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Customer Name</label>
-            <input type="text" [(ngModel)]="posCustomerName" placeholder="Walk-in Customer" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;" />
-          </div>
+          <button type="button" class="btn btn-secondary btn-xs" (click)="addPosLine()">
+            + Add Another Item
+          </button>
+        </div>
 
+        <div class="pos-grid-2" style="margin-bottom:0.85rem;">
           <div>
-            <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:0.25rem;">Note</label>
-            <input type="text" [(ngModel)]="posNote" placeholder="Cash / UPI counter sale" style="width:100%;padding:0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;" />
+            <label class="pos-lbl">Customer Name</label>
+            <input type="text" [(ngModel)]="posCustomerName" placeholder="Walk-in Customer" class="pos-input" />
           </div>
+          <div>
+            <label class="pos-lbl">Payment / Counter Note</label>
+            <input type="text" [(ngModel)]="posNote" placeholder="Cash / UPI counter sale" class="pos-input" />
+          </div>
+        </div>
+
+        <div class="pos-grand-total">
+          <span>Counter Total ({{ posLines.length }} item line(s))</span>
+          <strong>{{ posTotal() | storeCurrency }}</strong>
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
           <button type="button" class="btn btn-secondary" (click)="showPosModal.set(false)">Cancel</button>
-          <button type="button" class="btn btn-primary" [disabled]="posSaving() || !posVariantId || posQty < 1" (click)="submitPosSale()">
-            {{ posSaving() ? 'Saving...' : 'Complete Sale' }}
+          <button type="button" class="btn btn-primary" [disabled]="posSaving() || !isPosValid()" (click)="submitPosSale()">
+            {{ posSaving() ? 'Saving...' : 'Complete Sale (' + (posTotal() | storeCurrency) + ')' }}
           </button>
         </div>
       </div>
@@ -309,6 +352,61 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
       padding: 1.5rem;
       z-index: 100;
     }
+    .pos-modal { max-width: 580px; }
+    .pos-lines-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      margin-bottom: 0.9rem;
+    }
+    .pos-line-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.5rem;
+      padding: 0.75rem;
+    }
+    .pos-line-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.45rem;
+      font-size: 0.8rem;
+      color: #0f172a;
+    }
+    .remove-line-btn {
+      background: none;
+      border: none;
+      color: #dc2626;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pos-lbl {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 0.25rem;
+    }
+    .pos-input {
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.4rem;
+      font-size: 0.85rem;
+      background: #fff;
+    }
+    .pos-grand-total {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 0.85rem;
+      background: #f1f5f9;
+      border-radius: 0.5rem;
+      margin-bottom: 1rem;
+      font-size: 0.95rem;
+      color: #0f172a;
+    }
     .pos-grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -320,7 +418,62 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
         max-width: 100%;
         width: 100%;
       }
-      .pos-grid-2 {
+      .pos-modal { max-width: 580px; }
+    .pos-lines-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      margin-bottom: 0.9rem;
+    }
+    .pos-line-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.5rem;
+      padding: 0.75rem;
+    }
+    .pos-line-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.45rem;
+      font-size: 0.8rem;
+      color: #0f172a;
+    }
+    .remove-line-btn {
+      background: none;
+      border: none;
+      color: #dc2626;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pos-lbl {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 0.25rem;
+    }
+    .pos-input {
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.4rem;
+      font-size: 0.85rem;
+      background: #fff;
+    }
+    .pos-grand-total {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 0.85rem;
+      background: #f1f5f9;
+      border-radius: 0.5rem;
+      margin-bottom: 1rem;
+      font-size: 0.95rem;
+      color: #0f172a;
+    }
+    .pos-grid-2 {
         grid-template-columns: 1fr;
       }
       .modal-dialog {
@@ -380,9 +533,9 @@ export class StoreAdminOrderListComponent implements OnInit {
   readonly posSaving = signal(false);
   readonly posError = signal<string | null>(null);
 
-  posVariantId = '';
-  posQty = 1;
-  posPrice: number | null = null;
+  posLines: Array<{ variantId: string; quantity: number; unitPrice: number | null }> = [
+    { variantId: '', quantity: 1, unitPrice: null },
+  ];
   posCustomerName = 'Walk-in Customer';
   posNote = 'Offline / in-store sale';
 
@@ -418,9 +571,7 @@ export class StoreAdminOrderListComponent implements OnInit {
 
   openPosModal(): void {
     this.posError.set(null);
-    this.posVariantId = '';
-    this.posQty = 1;
-    this.posPrice = null;
+    this.posLines = [{ variantId: '', quantity: 1, unitPrice: null }];
     this.posCustomerName = 'Walk-in Customer';
     this.posNote = 'Offline / in-store sale';
     this.showPosModal.set(true);
@@ -429,31 +580,57 @@ export class StoreAdminOrderListComponent implements OnInit {
     });
   }
 
-  onPosSkuChange(variantId: string): void {
+  addPosLine(): void {
+    this.posLines.push({ variantId: '', quantity: 1, unitPrice: null });
+  }
+
+  removePosLine(index: number): void {
+    if (this.posLines.length > 1) {
+      this.posLines.splice(index, 1);
+    }
+  }
+
+  onPosSkuChange(
+    line: { variantId: string; quantity: number; unitPrice: number | null },
+    variantId: string
+  ): void {
     const sku = this.availableSkus().find((s) => s.variantId === variantId);
-    this.posPrice = sku ? sku.price : null;
+    line.unitPrice = sku ? sku.price : null;
+  }
+
+  posTotal(): number {
+    return this.posLines.reduce((sum, l) => {
+      const unit = l.unitPrice ?? (this.availableSkus().find((s) => s.variantId === l.variantId)?.price || 0);
+      return sum + Number(unit || 0) * Math.max(Number(l.quantity || 0), 0);
+    }, 0);
+  }
+
+  isPosValid(): boolean {
+    return (
+      this.posLines.length > 0 &&
+      this.posLines.every((l) => !!l.variantId && Number(l.quantity) >= 1)
+    );
   }
 
   submitPosSale(): void {
-    if (!this.posVariantId || this.posQty < 1) return;
+    if (!this.isPosValid()) return;
     this.posSaving.set(true);
     this.posError.set(null);
     this.commerceService
       .recordOfflineSale(this.storeSlug, {
         customerName: this.posCustomerName.trim() || 'Walk-in Customer',
-        items: [
-          {
-            variantId: this.posVariantId,
-            quantity: this.posQty,
-            unitPriceOverride: this.posPrice,
-          },
-        ],
+        items: this.posLines.map((l) => ({
+          variantId: l.variantId,
+          quantity: Number(l.quantity),
+          unitPriceOverride: l.unitPrice,
+        })),
         note: this.posNote || undefined,
       })
       .subscribe({
-        next: () => {
+        next: (order) => {
           this.posSaving.set(false);
           this.showPosModal.set(false);
+          this.selectedOrder.set(order);
           this.loadOrders();
         },
         error: (err) => {
@@ -461,5 +638,66 @@ export class StoreAdminOrderListComponent implements OnInit {
           this.posError.set(err?.error?.detail || 'Failed to record offline sale.');
         },
       });
+  }
+
+  printReceipt(order: Order): void {
+    const win = window.open('', '_blank', 'width=440,height=680');
+    if (!win) return;
+    const esc = (s: string | null | undefined) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const symbol = this.tenantContext.currencySymbol();
+    const storeTitle = esc(this.tenantContext.currentTenant()?.name || this.storeSlug);
+    const rowsHtml = order.items
+      .map(
+        (it) => `
+          <tr>
+            <td>${esc(it.productName)}<br><small>${esc(it.variantName)} (${esc(it.sku)})</small></td>
+            <td style="text-align:center;">${it.quantity}</td>
+            <td style="text-align:right;">${esc(symbol)}${Number(it.lineTotal).toFixed(2)}</td>
+          </tr>`
+      )
+      .join('');
+    win.document.write(`<!doctype html>
+      <html>
+        <head>
+          <title>Receipt ${esc(order.orderNumber)}</title>
+          <style>
+            body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #0f172a; }
+            h2 { margin: 0 0 4px; }
+            .meta { font-size: 12px; color: #475569; margin-bottom: 16px; }
+            table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+            th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 4px; text-align: left; }
+            .total { font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 12px; }
+            @media print { button { display: none; } }
+          </style>
+        </head>
+        <body>
+          <h2>${storeTitle}</h2>
+          <div class="meta">
+            Order: <strong>${esc(order.orderNumber)}</strong> · ${esc(order.status.toUpperCase())}<br>
+            Customer: ${esc(order.customerName)} (${esc(order.customerEmail)})<br>
+            Date: ${esc(new Date(order.createdAt).toLocaleString())}
+          </div>
+          <table>
+            <thead><tr><th>Item</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div class="total"><span>Total Paid</span><span>${esc(symbol)}${Number(order.totalAmount).toFixed(2)}</span></div>
+          <p class="meta" style="margin-top:20px;">Thank you for shopping with ${storeTitle}!</p>
+          <button id="print-receipt-btn" type="button">Print Receipt</button>
+        </body>
+      </html>`);
+    win.document.close();
+    const printBtn = win.document.getElementById('print-receipt-btn');
+    if (printBtn) {
+      printBtn.addEventListener('click', () => win.print());
+    }
+    win.focus();
+    win.print();
   }
 }

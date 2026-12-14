@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import delete, select
 
+from app.core.currency import format_currency
 from app.core.security import hash_password
 from app.db.rls import set_tenant_rls_context
 from app.db.session import async_session_maker
@@ -783,7 +784,7 @@ async def seed_analytics_demo(store_slug: str = "apex-athletics", reset: bool = 
                 f"✅ Seeded analytics demo data for '{store_slug}': "
                 f"{len(products_spec)} products ({len(sku_map)} SKUs), "
                 f"{online_count} online orders + {offline_count} offline POS sales, "
-                f"gross revenue ${total_rev:,.2f}."
+                f"gross revenue {format_currency(total_rev, tenant.currency)}."
             )
 
 

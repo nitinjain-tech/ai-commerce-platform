@@ -17,6 +17,9 @@ export const authInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, ne
   const activeSlug = tenantContext.activeStoreSlug();
 
   let headers = req.headers;
+  if (req.url.startsWith('/api')) {
+    headers = headers.set('X-Requested-With', 'XMLHttpRequest');
+  }
   if (token) {
     headers = headers.set('Authorization', `Bearer ${token}`);
   }

@@ -48,19 +48,34 @@ export interface OrderItem {
   sku: string;
   quantity: number;
   unitPrice: number;
+  unitCost?: number;
   lineTotal: number;
+  supplierId?: string | null;
+  supplierName?: string | null;
+  supplierSku?: string | null;
+  supplierOrderRef?: string | null;
+  fulfillmentStatus?: string;
 }
 
 export interface Order {
   id: string;
   orderNumber: string;
   status: 'pending' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
+  paymentStatus?: string;
+  paymentProvider?: string | null;
+  paidAmount?: number;
+  paidAt?: string | null;
+  receiptToken?: string | null;
   customerEmail: string;
   customerName: string;
   shippingAddress: ShippingAddress;
   subtotal: number;
   totalAmount: number;
   currency: string;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  shippedAt?: string | null;
   notes?: string | null;
   items: OrderItem[];
   createdAt: string;
@@ -77,7 +92,8 @@ export interface InventorySkuItem {
   price: number;
   inventoryQuantity: number;
   lowStockThreshold: number;
-  stockStatus: 'in_stock' | 'low_stock' | 'out_of_stock';
+  trackInventory?: boolean;
+  stockStatus: 'in_stock' | 'low_stock' | 'out_of_stock' | 'supplier_fulfilled';
   isActive: boolean;
 }
 
@@ -238,6 +254,17 @@ export interface StoreInsightItem {
   description: string;
 }
 
+export interface ChannelBreakdownItem {
+  channel: 'online' | 'in_store_pos' | string;
+  label: string;
+  ordersCount: number;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  marginPct: number;
+  revenueSharePct: number;
+}
+
 export interface StoreAnalyticsOverview {
   periodDays: number;
   currency?: string;
@@ -246,11 +273,13 @@ export interface StoreAnalyticsOverview {
   grossProfit: number;
   grossMarginPct: number;
   ordersCount: number;
+  pendingOrdersCount?: number;
   averageOrderValue: number;
   inventoryRetailValue: number;
   inventoryCostValue: number;
   lowStockSkusCount: number;
   outOfStockSkusCount: number;
+  channelBreakdown?: ChannelBreakdownItem[];
   revenueTrend: AnalyticsTrendPoint[];
   topSkus: SkuProfitabilityItem[];
   reorderAlerts: ReorderAlertItem[];
@@ -298,4 +327,40 @@ export interface StoreStaffInviteRequest {
 export interface StoreStaffUpdateRequest {
   role?: 'store_staff' | 'store_admin';
   isActive?: boolean;
+}
+
+export interface Supplier {
+  id: string;
+  tenantId: string;
+  name: string;
+  contactName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  defaultLeadTimeDays: number;
+  notes?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierUpsertRequest {
+  name: string;
+  contactName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  defaultLeadTimeDays?: number;
+  notes?: string | null;
+  isActive?: boolean;
+}
+
+export interface DropshipFulfillmentUpdateRequest {
+  fulfillmentStatus?: 'pending_dispatch' | 'ordered_from_supplier' | 'shipped' | 'delivered' | 'cancelled';
+  supplierOrderRef?: string | null;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  orderItemIds?: string[];
+  note?: string | null;
 }

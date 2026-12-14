@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from decimal import Decimal
 from typing import Optional
@@ -6,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import BadRequestError, NotFoundError
+from app.core.validation import is_valid_cart_session_token
 from app.db.rls import set_tenant_rls_context
 from app.domains.cart.models import Cart, CartItem
 from app.domains.cart.schemas import CartItemAddRequest, CartItemRead, CartRead
@@ -31,10 +33,11 @@ class CartService:
             if cart:
                 return cart
 
-        if session_token:
+        if session_token and is_valid_cart_session_token(session_token):
+            clean_token = session_token.strip()
             stmt = select(Cart).where(
                 Cart.tenant_id == tenant_id,
-                Cart.session_token == session_token,
+                Cart.session_token == clean_token,
                 Cart.status == "active",
             )
             cart = (await session.execute(stmt)).scalar_one_or_none()
@@ -57,7 +60,11 @@ class CartService:
         if cart:
             return cart
 
-        token = session_token or str(uuid.uuid4())
+        token = (
+            session_token.strip()
+            if is_valid_cart_session_token(session_token)
+            else secrets.token_urlsafe(32)
+        )
         cart = Cart(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -123,7 +130,7 @@ class CartService:
                     unit_price=unit_price,
                     quantity=ci.quantity,
                     line_total=line_total,
-                    available_stock=variant.inventory_quantity,
+                    available_stock=variant.inventory_quantity if variant.track_inventory else 999,
                 )
             )
 
@@ -175,7 +182,7 @@ class CartService:
         )
         desired_qty = data.quantity + (existing_item.quantity if existing_item else 0)
 
-        if variant.inventory_quantity < desired_qty:
+        if variant.track_inventory and variant.inventory_quantity < desired_qty:
             raise BadRequestError(
                 detail=f"Only {variant.inventory_quantity} unit(s) available for '{variant.name}'."
             )
@@ -233,7 +240,7 @@ class CartService:
                     select(ProductVariant).where(ProductVariant.id == item.variant_id)
                 )
             ).scalar_one_or_none()
-            if not variant or variant.inventory_quantity < quantity:
+            if not variant or (variant.track_inventory and variant.inventory_quantity < quantity):
                 avail = variant.inventory_quantity if variant else 0
                 raise BadRequestError(detail=f"Only {avail} unit(s) available in stock.")
             item.quantity = quantity

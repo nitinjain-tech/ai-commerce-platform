@@ -65,6 +65,19 @@ class StoreInsightItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
+class ChannelBreakdownItem(BaseModel):
+    channel: str  # online | in_store_pos
+    label: str
+    orders_count: int = Field(..., alias="ordersCount")
+    revenue: Decimal
+    cogs: Decimal
+    gross_profit: Decimal = Field(..., alias="grossProfit")
+    margin_pct: float = Field(..., alias="marginPct")
+    revenue_share_pct: float = Field(..., alias="revenueSharePct")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 class StoreAnalyticsOverview(BaseModel):
     period_days: int = Field(..., alias="periodDays")
     currency: str = "INR"
@@ -73,11 +86,15 @@ class StoreAnalyticsOverview(BaseModel):
     gross_profit: Decimal = Field(..., alias="grossProfit")
     gross_margin_pct: float = Field(..., alias="grossMarginPct")
     orders_count: int = Field(..., alias="ordersCount")
+    pending_orders_count: int = Field(0, alias="pendingOrdersCount")
     average_order_value: Decimal = Field(..., alias="averageOrderValue")
     inventory_retail_value: Decimal = Field(..., alias="inventoryRetailValue")
     inventory_cost_value: Decimal = Field(..., alias="inventoryCostValue")
     low_stock_skus_count: int = Field(..., alias="lowStockSkusCount")
     out_of_stock_skus_count: int = Field(..., alias="outOfStockSkusCount")
+    channel_breakdown: List[ChannelBreakdownItem] = Field(
+        default_factory=list, alias="channelBreakdown"
+    )
     revenue_trend: List[AnalyticsTrendPoint] = Field(..., alias="revenueTrend")
     top_skus: List[SkuProfitabilityItem] = Field(..., alias="topSkus")
     reorder_alerts: List[ReorderAlertItem] = Field(..., alias="reorderAlerts")

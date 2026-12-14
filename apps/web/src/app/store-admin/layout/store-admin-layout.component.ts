@@ -1,6 +1,7 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { CommerceAdminService } from '../../core/services/commerce-admin.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CommonModule } from '@angular/common';
 
@@ -41,13 +42,24 @@ import { CommonModule } from '@angular/common';
             📑 Categories
           </a>
           <a [routerLink]="['/admin', storeSlug, 'inventory']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-            📊 Inventory
+            <span>📊 Inventory</span>
+            @if (lowStockAlertCount() > 0) {
+              <span class="nav-count-badge warn">{{ lowStockAlertCount() }}</span>
+            }
           </a>
           <div class="nav-divider"></div>
           <span class="nav-section-title">Sales</span>
           <a [routerLink]="['/admin', storeSlug, 'orders']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-            🛍️ Orders
+            <span>🛍️ Orders</span>
+            @if (pendingOrdersCount() > 0) {
+              <span class="nav-count-badge">{{ pendingOrdersCount() }}</span>
+            }
           </a>
+          @if (isDropshippingEnabled()) {
+            <a [routerLink]="['/admin', storeSlug, 'dropshipping']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
+              🚚 Dropshipping
+            </a>
+          }
           <a [routerLink]="['/admin', storeSlug, 'customers']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             👥 Customers
           </a>
@@ -56,13 +68,15 @@ import { CommonModule } from '@angular/common';
           <a [routerLink]="['/admin', storeSlug, 'billing']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             💳 Plan & Billing
           </a>
-          <a [routerLink]="['/admin', storeSlug, 'settings']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-            ⚙️ Store Settings & Team
-          </a>
+          @if (isStoreAdmin()) {
+            <a [routerLink]="['/admin', storeSlug, 'settings']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
+              ⚙️ Store Settings & Team
+            </a>
+          }
         </nav>
 
         <div class="sidebar-footer">
-          <a routerLink="/" class="btn btn-secondary w-full btn-sm" (click)="closeSidebar()">Exit Admin</a>
+          <button type="button" class="btn btn-secondary w-full btn-sm" (click)="exitAdmin()">Exit Admin</button>
         </div>
       </aside>
 
@@ -156,7 +170,23 @@ import { CommonModule } from '@angular/common';
       font-weight: 500;
       color: #94a3b8;
       text-decoration: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
       transition: all 0.15s;
+    }
+    .nav-count-badge {
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      padding: 0.1rem 0.45rem;
+      border-radius: 9999px;
+      line-height: 1.2;
+    }
+    .nav-count-badge.warn {
+      background: #d97706;
     }
     .nav-item:hover, .nav-item.active {
       background: rgba(255, 255, 255, 0.1);
@@ -303,16 +333,50 @@ import { CommonModule } from '@angular/common';
 })
 export class StoreAdminLayoutComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly commerceService = inject(CommerceAdminService);
   readonly authService = inject(AuthService);
   readonly tenantContext = inject(TenantContextService);
   storeSlug = '';
   readonly sidebarOpen = signal(false);
+  readonly pendingOrdersCount = signal(0);
+  readonly lowStockAlertCount = signal(0);
+
+  readonly isStoreAdmin = computed(() => {
+    const user = this.authService.currentUser();
+    if (!user) return false;
+    if (user.isPlatformAdmin) return true;
+    return user.memberships.some(
+      (m) => m.storeSlug === this.storeSlug && m.role === 'store_admin'
+    );
+  });
+
+  readonly isDropshippingEnabled = computed(() => {
+    const t = this.tenantContext.currentTenant();
+    return Boolean(t?.dropshippingEnabled ?? t?.dropshipping_enabled ?? false);
+  });
 
   ngOnInit(): void {
     this.storeSlug = this.route.snapshot.paramMap.get('storeSlug') || '';
     if (this.storeSlug) {
       this.tenantContext.loadCurrentTenant(this.storeSlug).subscribe();
+      this.commerceService.getStoreAnalytics(this.storeSlug, 30).subscribe({
+        next: (ov) => {
+          this.pendingOrdersCount.set(ov.pendingOrdersCount || 0);
+          this.lowStockAlertCount.set((ov.lowStockSkusCount || 0) + (ov.outOfStockSkusCount || 0));
+        },
+      });
     }
+  }
+
+  exitAdmin(): void {
+    this.closeSidebar();
+    if (this.storeSlug) {
+      this.tenantContext.setActiveStoreSlug(this.storeSlug);
+    }
+    this.router.navigate(['/'], {
+      queryParams: this.storeSlug ? { store: this.storeSlug } : undefined,
+    });
   }
 
   toggleSidebar(): void {

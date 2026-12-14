@@ -1,6 +1,7 @@
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -84,7 +85,11 @@ def register_error_handlers(app: FastAPI) -> None:
     async def validation_exception_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        logger.warning(f"Validation error on {request.method} {request.url.path}: {exc.errors()}")
+        safe_errors = jsonable_encoder(
+            exc.errors(),
+            custom_encoder={Exception: lambda e: str(e)},
+        )
+        logger.warning(f"Validation error on {request.method} {request.url.path}: {safe_errors}")
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={
@@ -93,7 +98,7 @@ def register_error_handlers(app: FastAPI) -> None:
                 "status": status.HTTP_422_UNPROCESSABLE_ENTITY,
                 "detail": "Request body or query parameters failed validation.",
                 "instance": str(request.url.path),
-                "errors": exc.errors(),
+                "errors": safe_errors,
             },
         )
 
