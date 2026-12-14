@@ -59,6 +59,11 @@ class Tenant(Base, TimestampMixin):
         default=True,
         nullable=False,
     )
+    dropshipping_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
 
     # Relationships
     memberships: Mapped[List["Membership"]] = relationship(

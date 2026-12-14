@@ -24,6 +24,18 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
             <div class="status-pill">Status: {{ o.status | uppercase }}</div>
 
+            @if (o.carrier || o.trackingNumber) {
+              <div class="tracking-box">
+                <strong>🚚 Shipment Tracking</strong>
+                <div>
+                  {{ o.carrier || 'Carrier' }} — <code>{{ o.trackingNumber || 'Assigned' }}</code>
+                  @if (o.trackingUrl) {
+                    · <a [href]="o.trackingUrl" target="_blank" rel="noopener noreferrer">Track Package ↗</a>
+                  }
+                </div>
+              </div>
+            }
+
             <div class="items-box">
               <h3>Items</h3>
               @for (item of o.items; track item.id) {
@@ -105,6 +117,18 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
       padding: 0.25rem 0.65rem;
       border-radius: 0.375rem;
       margin-bottom: 1.5rem;
+    }
+    .tracking-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 0.5rem;
+      padding: 0.75rem 1rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.875rem;
+      color: #14532d;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
     }
     .items-box {
       border-top: 1px solid #e2e8f0;

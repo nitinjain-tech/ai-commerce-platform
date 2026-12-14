@@ -54,6 +54,8 @@ class AnalyticsService:
 
         for variant, product in sku_rows:
             variant_map[variant.id] = (variant, product)
+            if not variant.track_inventory:
+                continue
             qty = max(variant.inventory_quantity, 0)
             retail_unit = (
                 variant.price
@@ -211,6 +213,8 @@ class AnalyticsService:
         slow_moving_skus: List[SlowMovingSkuItem] = []
 
         for variant, product in sku_rows:
+            if not variant.track_inventory:
+                continue
             qty = variant.inventory_quantity
             agg = sku_sales.get(str(variant.id))
             units_sold = int(agg["units"]) if agg else 0

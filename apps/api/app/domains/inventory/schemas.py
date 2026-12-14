@@ -16,7 +16,8 @@ class InventorySkuItem(BaseModel):
     price: Decimal
     inventory_quantity: int = Field(..., alias="inventoryQuantity")
     low_stock_threshold: int = Field(..., alias="lowStockThreshold")
-    stock_status: str = Field(..., alias="stockStatus")  # in_stock | low_stock | out_of_stock
+    track_inventory: bool = Field(True, alias="trackInventory")
+    stock_status: str = Field(..., alias="stockStatus")  # in_stock | low_stock | out_of_stock | supplier_fulfilled
     is_active: bool = Field(..., alias="isActive")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)

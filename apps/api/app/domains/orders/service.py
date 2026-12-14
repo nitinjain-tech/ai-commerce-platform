@@ -71,7 +71,7 @@ class OrderService:
             if not variant.is_active or not product.is_active:
                 raise BadRequestError(detail=f"Product '{product.name}' is no longer available.")
 
-            if variant.inventory_quantity < ci.quantity:
+            if variant.track_inventory and variant.inventory_quantity < ci.quantity:
                 raise BadRequestError(
                     detail=f"Insufficient stock for '{product.name} - {variant.name}'. Available: {variant.inventory_quantity}."
                 )
@@ -82,26 +82,43 @@ class OrderService:
                 if (variant.price is not None and variant.price > 0)
                 else product.base_price
             )
-            unit_cost = (
+            base_unit_cost = (
                 variant.cost_price
                 if (variant.cost_price is not None and variant.cost_price > 0)
                 else (product.cost_price if product.cost_price is not None else Decimal("0.00"))
             )
+            supplier_ship = variant.supplier_shipping_cost or Decimal("0.00")
+            unit_cost = base_unit_cost + supplier_ship
             line_total = unit_price * ci.quantity
             subtotal += line_total
 
-            # Atomically deduct stock and record inventory ledger movement
-            await InventoryService.record_movement(
-                session=session,
-                tenant_id=tenant_id,
-                variant=variant,
-                movement_type="sale",
-                quantity_delta=-ci.quantity,
-                reference_type="order",
-                reference_id=order_number,
-                note=f"Checkout sale ({order_number})",
-                created_by_user_id=user_id,
-            )
+            # Atomically deduct stock only for warehouse-tracked SKUs
+            if variant.track_inventory:
+                await InventoryService.record_movement(
+                    session=session,
+                    tenant_id=tenant_id,
+                    variant=variant,
+                    movement_type="sale",
+                    quantity_delta=-ci.quantity,
+                    reference_type="order",
+                    reference_id=order_number,
+                    note=f"Checkout sale ({order_number})",
+                    created_by_user_id=user_id,
+                )
+
+            is_dropship = product.fulfillment_type == "dropship"
+            supplier_name = None
+            if is_dropship and product.supplier_id:
+                from app.domains.dropshipping.models import Supplier
+
+                supplier_name = (
+                    await session.execute(
+                        select(Supplier.name).where(
+                            Supplier.tenant_id == tenant_id,
+                            Supplier.id == product.supplier_id,
+                        )
+                    )
+                ).scalar_one_or_none()
 
             order_items_to_create.append(
                 OrderItem(
@@ -115,6 +132,10 @@ class OrderService:
                     unit_price=unit_price,
                     unit_cost=unit_cost,
                     line_total=line_total,
+                    supplier_id=product.supplier_id if is_dropship else None,
+                    supplier_name=supplier_name if is_dropship else None,
+                    supplier_sku=(variant.supplier_sku or variant.sku) if is_dropship else None,
+                    fulfillment_status="pending_dispatch" if is_dropship else "in_house",
                 )
             )
 
@@ -269,6 +290,9 @@ class OrderService:
         new_status: str,
         user_id: uuid.UUID,
         note: Optional[str] = None,
+        carrier: Optional[str] = None,
+        tracking_number: Optional[str] = None,
+        tracking_url: Optional[str] = None,
     ) -> Order:
         await set_tenant_rls_context(session, tenant_id=tenant_id)
         stmt = select(Order).where(Order.tenant_id == tenant_id, Order.id == order_id)
@@ -278,9 +302,12 @@ class OrderService:
 
         validate_order_status_transition(order.status, new_status)
 
-        # Restore inventory if transitioning into cancelled
+        # Restore inventory if transitioning into cancelled (tracked warehouse SKUs only)
         if new_status == "cancelled" and order.status != "cancelled":
             for oi in order.items:
+                if oi.fulfillment_status != "in_house":
+                    oi.fulfillment_status = "cancelled"
+                    continue
                 if not oi.variant_id:
                     continue
                 variant = (
@@ -291,7 +318,7 @@ class OrderService:
                         )
                     )
                 ).scalar_one_or_none()
-                if variant:
+                if variant and variant.track_inventory:
                     await InventoryService.record_movement(
                         session=session,
                         tenant_id=tenant_id,
@@ -303,6 +330,15 @@ class OrderService:
                         note=note or f"Order {order.order_number} cancelled",
                         created_by_user_id=user_id,
                     )
+
+        if carrier is not None:
+            order.carrier = carrier.strip() or None
+        if tracking_number is not None:
+            order.tracking_number = tracking_number.strip() or None
+        if tracking_url is not None:
+            order.tracking_url = tracking_url
+        if new_status == "shipped" and not order.shipped_at:
+            order.shipped_at = datetime.now(timezone.utc)
 
         order.status = new_status
         await session.flush()

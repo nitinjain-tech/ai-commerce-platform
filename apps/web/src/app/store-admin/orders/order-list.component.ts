@@ -133,6 +133,14 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             @if (o.shippingAddress.line2) { , {{ o.shippingAddress.line2 }} }<br />
             {{ o.shippingAddress.city }}, {{ o.shippingAddress.state }} {{ o.shippingAddress.postalCode }}, {{ o.shippingAddress.country }}
           </p>
+          @if (o.carrier || o.trackingNumber) {
+            <p style="margin-top:0.5rem;font-size:0.825rem;color:#0f766e;">
+              🚚 <strong>Tracking:</strong> {{ o.carrier || 'Carrier' }} — {{ o.trackingNumber || 'Pending' }}
+              @if (o.trackingUrl) {
+                · <a [href]="o.trackingUrl" target="_blank" rel="noopener noreferrer">Track Package ↗</a>
+              }
+            </p>
+          }
         </div>
 
         <div class="items-list">
@@ -140,7 +148,12 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             <div class="item-row">
               <div>
                 <strong>{{ item.productName }}</strong>
-                <div class="cust-email">{{ item.variantName }} ({{ item.sku }}) × {{ item.quantity }}</div>
+                <div class="cust-email">
+                  {{ item.variantName }} ({{ item.sku }}) × {{ item.quantity }}
+                  @if (item.fulfillmentStatus && item.fulfillmentStatus !== 'in_house') {
+                    · <span>🚚 {{ item.supplierName || 'Dropship' }} ({{ item.fulfillmentStatus }})</span>
+                  }
+                </div>
               </div>
               <strong>{{ item.lineTotal | storeCurrency: o.currency }}</strong>
             </div>

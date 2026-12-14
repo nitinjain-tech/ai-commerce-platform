@@ -99,6 +99,8 @@ class TenantService:
             tenant.domain = data.domain
         if data.is_active is not None:
             tenant.is_active = data.is_active
+        if data.dropshipping_enabled is not None:
+            tenant.dropshipping_enabled = data.dropshipping_enabled
 
         await session.flush()
         return tenant

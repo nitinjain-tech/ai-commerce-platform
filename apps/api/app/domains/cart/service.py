@@ -130,7 +130,7 @@ class CartService:
                     unit_price=unit_price,
                     quantity=ci.quantity,
                     line_total=line_total,
-                    available_stock=variant.inventory_quantity,
+                    available_stock=variant.inventory_quantity if variant.track_inventory else 999,
                 )
             )
 
@@ -182,7 +182,7 @@ class CartService:
         )
         desired_qty = data.quantity + (existing_item.quantity if existing_item else 0)
 
-        if variant.inventory_quantity < desired_qty:
+        if variant.track_inventory and variant.inventory_quantity < desired_qty:
             raise BadRequestError(
                 detail=f"Only {variant.inventory_quantity} unit(s) available for '{variant.name}'."
             )
@@ -240,7 +240,7 @@ class CartService:
                     select(ProductVariant).where(ProductVariant.id == item.variant_id)
                 )
             ).scalar_one_or_none()
-            if not variant or variant.inventory_quantity < quantity:
+            if not variant or (variant.track_inventory and variant.inventory_quantity < quantity):
                 avail = variant.inventory_quantity if variant else 0
                 raise BadRequestError(detail=f"Only {avail} unit(s) available in stock.")
             item.quantity = quantity

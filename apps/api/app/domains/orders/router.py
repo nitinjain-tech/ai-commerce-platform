@@ -113,7 +113,15 @@ async def update_order_status(
 ):
     tenant_id = await _get_tenant_id(store_slug, session)
     order = await OrderService.update_order_status(
-        session, tenant_id, order_id, data.status, current_user.id, note=data.note
+        session,
+        tenant_id,
+        order_id,
+        data.status,
+        current_user.id,
+        note=data.note,
+        carrier=data.carrier,
+        tracking_number=data.tracking_number,
+        tracking_url=data.tracking_url,
     )
     await session.commit()
     return order

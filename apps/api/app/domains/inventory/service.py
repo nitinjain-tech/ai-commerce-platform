@@ -52,14 +52,17 @@ class InventoryService:
         out_of_stock_count = 0
 
         for variant, product in rows:
-            stock_status = _compute_stock_status(
-                variant.inventory_quantity, variant.low_stock_threshold
-            )
-            total_units += max(variant.inventory_quantity, 0)
-            if stock_status == "out_of_stock":
-                out_of_stock_count += 1
-            elif stock_status == "low_stock":
-                low_stock_count += 1
+            if not variant.track_inventory:
+                stock_status = "supplier_fulfilled"
+            else:
+                stock_status = _compute_stock_status(
+                    variant.inventory_quantity, variant.low_stock_threshold
+                )
+                total_units += max(variant.inventory_quantity, 0)
+                if stock_status == "out_of_stock":
+                    out_of_stock_count += 1
+                elif stock_status == "low_stock":
+                    low_stock_count += 1
 
             effective_price = (
                 variant.price
@@ -76,6 +79,7 @@ class InventoryService:
                 price=effective_price,
                 inventory_quantity=variant.inventory_quantity,
                 low_stock_threshold=variant.low_stock_threshold,
+                track_inventory=variant.track_inventory,
                 stock_status=stock_status,
                 is_active=variant.is_active and product.is_active,
             )

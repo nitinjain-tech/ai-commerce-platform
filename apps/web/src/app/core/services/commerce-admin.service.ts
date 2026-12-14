@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
+  DropshipFulfillmentUpdateRequest,
   InventoryAdjustRequest,
   InventoryImportResult,
   InventoryMovement,
@@ -17,6 +18,8 @@ import {
   StoreStaffMember,
   StoreStaffUpdateRequest,
   SubscriptionPlan,
+  Supplier,
+  SupplierUpsertRequest,
   TenantSubscription,
 } from '../models/commerce.models';
 import { Tenant } from '../models/tenant.models';
@@ -72,11 +75,12 @@ export class CommerceAdminService {
     storeSlug: string,
     orderId: string,
     status: Order['status'],
-    note?: string
+    note?: string,
+    tracking?: { carrier?: string; trackingNumber?: string; trackingUrl?: string }
   ): Observable<Order> {
     return this.http.patch<Order>(
       `/api/v1/admin/stores/${storeSlug}/orders/${orderId}/status`,
-      { status, note }
+      { status, note, ...tracking }
     );
   }
 
@@ -213,5 +217,65 @@ export class CommerceAdminService {
 
   removeStoreStaff(storeSlug: string, userId: string): Observable<void> {
     return this.http.delete<void>(`/api/v1/admin/stores/${storeSlug}/staff/${userId}`);
+  }
+
+  updatePlatformTenant(
+    tenantId: string,
+    payload: { dropshippingEnabled?: boolean; isActive?: boolean; domain?: string; name?: string }
+  ): Observable<Tenant> {
+    return this.http.patch<Tenant>(`/api/v1/tenants/${tenantId}`, payload);
+  }
+
+  listSuppliers(storeSlug: string, activeOnly = false): Observable<Supplier[]> {
+    let params = new HttpParams();
+    if (activeOnly) params = params.set('activeOnly', 'true');
+    return this.http.get<Supplier[]>(`/api/v1/admin/stores/${storeSlug}/dropshipping/suppliers`, {
+      params,
+    });
+  }
+
+  createSupplier(storeSlug: string, payload: SupplierUpsertRequest): Observable<Supplier> {
+    return this.http.post<Supplier>(
+      `/api/v1/admin/stores/${storeSlug}/dropshipping/suppliers`,
+      payload
+    );
+  }
+
+  updateSupplier(
+    storeSlug: string,
+    supplierId: string,
+    payload: Partial<SupplierUpsertRequest>
+  ): Observable<Supplier> {
+    return this.http.patch<Supplier>(
+      `/api/v1/admin/stores/${storeSlug}/dropshipping/suppliers/${supplierId}`,
+      payload
+    );
+  }
+
+  deleteSupplier(storeSlug: string, supplierId: string): Observable<void> {
+    return this.http.delete<void>(
+      `/api/v1/admin/stores/${storeSlug}/dropshipping/suppliers/${supplierId}`
+    );
+  }
+
+  listDropshipOrders(storeSlug: string, fulfillmentStatus?: string): Observable<Order[]> {
+    let params = new HttpParams();
+    if (fulfillmentStatus && fulfillmentStatus !== 'all') {
+      params = params.set('fulfillmentStatus', fulfillmentStatus);
+    }
+    return this.http.get<Order[]>(`/api/v1/admin/stores/${storeSlug}/dropshipping/orders`, {
+      params,
+    });
+  }
+
+  fulfillDropshipOrder(
+    storeSlug: string,
+    orderId: string,
+    payload: DropshipFulfillmentUpdateRequest
+  ): Observable<Order> {
+    return this.http.patch<Order>(
+      `/api/v1/admin/stores/${storeSlug}/dropshipping/orders/${orderId}/fulfill`,
+      payload
+    );
   }
 }

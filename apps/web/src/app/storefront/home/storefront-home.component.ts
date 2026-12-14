@@ -174,7 +174,11 @@ import { environment } from '../../../environments/environment';
                 </div>
 
                 <div class="inventory-status">
-                  @if ((prod.totalInventory || prod.total_inventory || 0) > 0) {
+                  @if (prod.hasUntrackedStock || prod.has_untracked_stock) {
+                    <span class="status-badge in-stock">
+                      ● Available (Direct Dispatch)
+                    </span>
+                  } @else if ((prod.totalInventory || prod.total_inventory || 0) > 0) {
                     <span class="status-badge in-stock">
                       ● In Stock ({{ prod.totalInventory || prod.total_inventory }} available)
                     </span>

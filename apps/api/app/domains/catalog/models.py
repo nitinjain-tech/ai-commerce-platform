@@ -107,6 +107,16 @@ class Product(Base, TimestampMixin, TenantMixin):
         ForeignKey("categories.id", ondelete="SET NULL"),
         nullable=True,
     )
+    supplier_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("suppliers.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    fulfillment_type: Mapped[str] = mapped_column(
+        String(24),
+        default="in_house",
+        nullable=False,
+    )
     name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
@@ -214,6 +224,23 @@ class ProductVariant(Base, TimestampMixin, TenantMixin):
         Integer,
         default=5,
         nullable=False,
+    )
+    track_inventory: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+    supplier_sku: Mapped[Optional[str]] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+    supplier_shipping_cost: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric(10, 2),
+        nullable=True,
+    )
+    supplier_product_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
     )
     is_active: Mapped[bool] = mapped_column(
         Boolean,

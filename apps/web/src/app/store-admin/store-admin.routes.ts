@@ -10,6 +10,7 @@ import { StoreAdminCustomerListComponent } from './customers/customer-list.compo
 import { StoreAdminBillingComponent } from './billing/billing.component';
 import { StoreAdminAnalyticsDashboardComponent } from './analytics/analytics-dashboard.component';
 import { StoreAdminSettingsComponent } from './settings/store-settings.component';
+import { StoreAdminDropshippingHubComponent } from './dropshipping/dropshipping-hub.component';
 import { authGuard } from '../core/guards/auth.guard';
 import { roleGuard } from '../core/guards/role.guard';
 
@@ -54,6 +55,10 @@ export const STORE_ADMIN_ROUTES: Routes = [
       {
         path: 'customers',
         component: StoreAdminCustomerListComponent,
+      },
+      {
+        path: 'dropshipping',
+        component: StoreAdminDropshippingHubComponent,
       },
       {
         path: 'billing',

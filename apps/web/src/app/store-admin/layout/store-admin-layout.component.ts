@@ -55,6 +55,11 @@ import { CommonModule } from '@angular/common';
               <span class="nav-count-badge">{{ pendingOrdersCount() }}</span>
             }
           </a>
+          @if (isDropshippingEnabled()) {
+            <a [routerLink]="['/admin', storeSlug, 'dropshipping']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
+              🚚 Dropshipping
+            </a>
+          }
           <a [routerLink]="['/admin', storeSlug, 'customers']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             👥 Customers
           </a>
@@ -344,6 +349,11 @@ export class StoreAdminLayoutComponent implements OnInit {
     return user.memberships.some(
       (m) => m.storeSlug === this.storeSlug && m.role === 'store_admin'
     );
+  });
+
+  readonly isDropshippingEnabled = computed(() => {
+    const t = this.tenantContext.currentTenant();
+    return Boolean(t?.dropshippingEnabled ?? t?.dropshipping_enabled ?? false);
   });
 
   ngOnInit(): void {

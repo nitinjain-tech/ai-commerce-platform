@@ -194,6 +194,7 @@ class CatalogService:
                 thumb = p.images[0].url
 
             total_inv = sum(v.inventory_quantity for v in p.variants) if p.variants else 0
+            has_untracked = any(v.is_active and not v.track_inventory for v in p.variants)
 
             items.append(
                 ProductListItem(
@@ -206,10 +207,13 @@ class CatalogService:
                     currency=p.currency,
                     categoryId=p.category_id,
                     categoryName=p.category.name if p.category else None,
+                    fulfillmentType=p.fulfillment_type,
+                    supplierId=p.supplier_id,
                     isActive=p.is_active,
                     isFeatured=p.is_featured,
                     thumbnailUrl=thumb,
                     totalInventory=total_inv,
+                    hasUntrackedStock=has_untracked,
                 )
             )
         return items
@@ -263,7 +267,24 @@ class CatalogService:
             raise ConflictError(detail=f"Product with slug '{data.slug}' already exists in this store.")
 
         from app.core.currency import normalize_currency_code
+        from app.domains.dropshipping.models import Supplier
+        from app.domains.dropshipping.service import DropshippingService
         from app.domains.tenants.models import Tenant
+
+        if data.fulfillment_type == "dropship":
+            await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+        if data.supplier_id:
+            await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+            sup = (
+                await session.execute(
+                    select(Supplier.id).where(
+                        Supplier.tenant_id == tenant_id,
+                        Supplier.id == data.supplier_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if not sup:
+                raise NotFoundError(detail="Selected supplier was not found in this store.")
 
         product_currency = data.currency
         if not product_currency:
@@ -277,6 +298,8 @@ class CatalogService:
         product = Product(
             tenant_id=tenant_id,
             category_id=data.category_id,
+            supplier_id=data.supplier_id,
+            fulfillment_type=data.fulfillment_type,
             name=data.name,
             slug=data.slug,
             description=data.description,
@@ -319,6 +342,10 @@ class CatalogService:
                 cost_price=v.cost_price,
                 inventory_quantity=v.inventory_quantity,
                 low_stock_threshold=v.low_stock_threshold,
+                track_inventory=v.track_inventory,
+                supplier_sku=v.supplier_sku,
+                supplier_shipping_cost=v.supplier_shipping_cost,
+                supplier_product_url=v.supplier_product_url,
                 is_active=v.is_active,
             )
             session.add(variant)
@@ -376,6 +403,31 @@ class CatalogService:
             product.currency = data.currency
         if data.category_id is not None:
             product.category_id = data.category_id
+        if data.fulfillment_type is not None:
+            if data.fulfillment_type == "dropship":
+                from app.domains.dropshipping.service import DropshippingService
+
+                await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+            product.fulfillment_type = data.fulfillment_type
+            if data.fulfillment_type == "in_house":
+                product.supplier_id = None
+        if "supplier_id" in data.model_fields_set:
+            if data.supplier_id is not None:
+                from app.domains.dropshipping.models import Supplier
+                from app.domains.dropshipping.service import DropshippingService
+
+                await DropshippingService.require_dropshipping_enabled(session, tenant_id)
+                sup = (
+                    await session.execute(
+                        select(Supplier.id).where(
+                            Supplier.tenant_id == tenant_id,
+                            Supplier.id == data.supplier_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if not sup:
+                    raise NotFoundError(detail="Selected supplier was not found in this store.")
+            product.supplier_id = data.supplier_id
         if data.is_active is not None:
             product.is_active = data.is_active
         if data.is_featured is not None:
@@ -435,6 +487,10 @@ class CatalogService:
                     matched.price = norm_price
                     matched.cost_price = v_in.cost_price
                     matched.low_stock_threshold = v_in.low_stock_threshold
+                    matched.track_inventory = v_in.track_inventory
+                    matched.supplier_sku = v_in.supplier_sku
+                    matched.supplier_shipping_cost = v_in.supplier_shipping_cost
+                    matched.supplier_product_url = v_in.supplier_product_url
                     matched.is_active = v_in.is_active
                     if new_qty != old_qty:
                         matched.inventory_quantity = new_qty
@@ -461,6 +517,10 @@ class CatalogService:
                         cost_price=v_in.cost_price,
                         inventory_quantity=new_qty,
                         low_stock_threshold=v_in.low_stock_threshold,
+                        track_inventory=v_in.track_inventory,
+                        supplier_sku=v_in.supplier_sku,
+                        supplier_shipping_cost=v_in.supplier_shipping_cost,
+                        supplier_product_url=v_in.supplier_product_url,
                         is_active=v_in.is_active,
                     )
                     session.add(new_var)
@@ -617,6 +677,14 @@ class CatalogService:
             variant.inventory_quantity = max(data.inventory_quantity, 0)
         if data.low_stock_threshold is not None:
             variant.low_stock_threshold = data.low_stock_threshold
+        if data.track_inventory is not None:
+            variant.track_inventory = data.track_inventory
+        if data.supplier_sku is not None:
+            variant.supplier_sku = data.supplier_sku
+        if data.supplier_shipping_cost is not None:
+            variant.supplier_shipping_cost = data.supplier_shipping_cost
+        if data.supplier_product_url is not None:
+            variant.supplier_product_url = data.supplier_product_url
         if data.is_active is not None:
             variant.is_active = data.is_active
 

@@ -16,6 +16,7 @@ from app.domains.tenants.schemas import (
     TenantCreate,
     TenantPublicInfo,
     TenantRead,
+    TenantUpdate,
 )
 from app.domains.tenants.service import TenantService
 from app.tenants.context import get_tenant_context
@@ -72,6 +73,20 @@ async def create_tenant(
 ):
     tenant = await TenantService.create_tenant(session, data)
     await session.commit()
+    return tenant
+
+
+@router.patch("/{tenantId}", response_model=TenantRead)
+async def update_tenant_by_platform(
+    data: TenantUpdate,
+    tenant_id: uuid.UUID = Path(..., alias="tenantId"),
+    current_user: User = Depends(require_platform_admin),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Platform super admin endpoint to update tenant settings/flags (including dropshipping toggle)."""
+    tenant = await TenantService.update_tenant(session, tenant_id, data)
+    await session.commit()
+    await session.refresh(tenant)
     return tenant
 
 

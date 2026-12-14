@@ -3,7 +3,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.validation import validate_safe_media_url
 
 
 class ShippingAddress(BaseModel):
@@ -42,6 +44,11 @@ class OrderItemRead(BaseModel):
     unit_price: Decimal = Field(..., alias="unitPrice")
     unit_cost: Decimal = Field(Decimal("0.00"), alias="unitCost")
     line_total: Decimal = Field(..., alias="lineTotal")
+    supplier_id: Optional[uuid.UUID] = Field(None, alias="supplierId")
+    supplier_name: Optional[str] = Field(None, alias="supplierName")
+    supplier_sku: Optional[str] = Field(None, alias="supplierSku")
+    supplier_order_ref: Optional[str] = Field(None, alias="supplierOrderRef")
+    fulfillment_status: str = Field("in_house", alias="fulfillmentStatus")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
@@ -61,6 +68,10 @@ class OrderRead(BaseModel):
     subtotal: Decimal
     total_amount: Decimal = Field(..., alias="totalAmount")
     currency: str
+    carrier: Optional[str] = None
+    tracking_number: Optional[str] = Field(None, alias="trackingNumber")
+    tracking_url: Optional[str] = Field(None, alias="trackingUrl")
+    shipped_at: Optional[datetime] = Field(None, alias="shippedAt")
     notes: Optional[str] = None
     items: List[OrderItemRead] = Field(default_factory=list)
     created_at: datetime = Field(..., alias="createdAt")
@@ -74,7 +85,17 @@ class OrderStatusUpdateRequest(BaseModel):
         ...,
         pattern=r"^(pending|confirmed|packed|shipped|delivered|cancelled)$",
     )
+    carrier: Optional[str] = Field(None, max_length=64)
+    tracking_number: Optional[str] = Field(None, max_length=128, alias="trackingNumber")
+    tracking_url: Optional[str] = Field(None, max_length=500, alias="trackingUrl")
     note: Optional[str] = Field(None, max_length=500)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    @field_validator("tracking_url")
+    @classmethod
+    def check_tracking_url(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_media_url(v)
 
 
 class OfflineSaleItemRequest(BaseModel):

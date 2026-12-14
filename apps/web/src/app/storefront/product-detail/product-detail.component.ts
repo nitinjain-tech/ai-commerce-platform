@@ -107,11 +107,11 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
                       type="button"
                       class="variant-btn"
                       [class.active]="selectedVariant()?.id === variant.id"
-                      [class.out-of-stock]="(variant.inventoryQuantity || variant.inventory_quantity || 0) <= 0"
+                      [class.out-of-stock]="(variant.trackInventory ?? variant.track_inventory ?? true) && (variant.inventoryQuantity || variant.inventory_quantity || 0) <= 0"
                       (click)="onSelectVariant(variant)"
                     >
                       <span class="v-name">{{ variant.name }}</span>
-                      @if ((variant.inventoryQuantity || variant.inventory_quantity || 0) <= 0) {
+                      @if ((variant.trackInventory ?? variant.track_inventory ?? true) && (variant.inventoryQuantity || variant.inventory_quantity || 0) <= 0) {
                         <span class="v-badge out">Sold Out</span>
                       }
                     </button>
@@ -122,7 +122,11 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
             <!-- Stock Status -->
             <div class="stock-indicator">
-              @if (isCurrentVariantInStock()) {
+              @if (isCurrentVariantUntracked()) {
+                <span class="stock-badge in-stock">
+                  ✓ Available (Ships directly from supplier)
+                </span>
+              } @else if (isCurrentVariantInStock()) {
                 <span class="stock-badge in-stock">
                   ✓ In Stock ({{ currentVariantStock() }} available)
                 </span>
@@ -149,7 +153,7 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
                   type="button"
                   class="qty-btn"
                   (click)="increaseQty()"
-                  [disabled]="quantity() >= currentVariantStock() || !isCurrentVariantInStock()"
+                  [disabled]="(!isCurrentVariantUntracked() && quantity() >= currentVariantStock()) || !isCurrentVariantInStock()"
                 >
                   +
                 </button>
@@ -563,8 +567,13 @@ export class ProductDetailComponent implements OnInit {
     return p ? (p.totalInventory ?? p.total_inventory ?? 0) : 0;
   });
 
+  readonly isCurrentVariantUntracked = computed(() => {
+    const v = this.selectedVariant();
+    return v ? (v.trackInventory ?? v.track_inventory ?? true) === false : false;
+  });
+
   readonly isCurrentVariantInStock = computed(() => {
-    return this.currentVariantStock() > 0;
+    return this.isCurrentVariantUntracked() || this.currentVariantStock() > 0;
   });
 
   ngOnInit(): void {
@@ -607,7 +616,8 @@ export class ProductDetailComponent implements OnInit {
   }
 
   increaseQty(): void {
-    if (this.quantity() < this.currentVariantStock()) {
+    const maxAllowed = this.isCurrentVariantUntracked() ? 99 : this.currentVariantStock();
+    if (this.quantity() < maxAllowed) {
       this.quantity.update((q) => q + 1);
     }
   }

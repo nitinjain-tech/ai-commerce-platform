@@ -1,4 +1,11 @@
-import { Component, OnInit, effect, inject, signal } from "@angular/core";
+import {
+  Component,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+} from "@angular/core";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { CommonModule } from "@angular/common";
 import {
@@ -10,6 +17,7 @@ import {
   FormArray,
 } from "@angular/forms";
 import { CatalogService } from "../../core/services/catalog.service";
+import { CommerceAdminService } from "../../core/services/commerce-admin.service";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import {
   Category,
@@ -17,6 +25,7 @@ import {
   ProductDetail,
   ProductUpdateRequest,
 } from "../../core/models/catalog.models";
+import { Supplier } from "../../core/models/commerce.models";
 import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
 
 @Component({
@@ -152,9 +161,14 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                   <tr>
                     <th>SKU *</th>
                     <th>Variant Name *</th>
-                    <th>Price Override ({{ tenantContext.currencySymbol() }})</th>
+                    <th>
+                      Price Override ({{ tenantContext.currencySymbol() }})
+                    </th>
                     <th>Cost Price ({{ tenantContext.currencySymbol() }})</th>
                     <th>Stock Qty *</th>
+                    @if (isDropshipMode()) {
+                      <th>Supplier Sourcing</th>
+                    }
                     <th style="width: 40px;"></th>
                   </tr>
                 </thead>
@@ -206,7 +220,50 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                           formControlName="inventoryQuantity"
                           placeholder="0"
                         />
+                        @if (isDropshipMode()) {
+                          <label
+                            class="switch-label"
+                            style="margin-top:0.35rem;font-size:0.75rem;"
+                          >
+                            <input
+                              type="checkbox"
+                              formControlName="trackInventory"
+                            />
+                            <span>Track Local Qty</span>
+                          </label>
+                        }
                       </td>
+                      @if (isDropshipMode()) {
+                        <td>
+                          <div
+                            style="display:flex;flex-direction:column;gap:0.35rem;min-width:165px;"
+                          >
+                            <input
+                              type="text"
+                              class="form-control form-control-sm"
+                              formControlName="supplierSku"
+                              placeholder="Supplier SKU"
+                            />
+                            <input
+                              type="number"
+                              step="0.01"
+                              class="form-control form-control-sm"
+                              formControlName="supplierShippingCost"
+                              [placeholder]="
+                                'Supplier Ship (' +
+                                tenantContext.currencySymbol() +
+                                ')'
+                              "
+                            />
+                            <input
+                              type="url"
+                              class="form-control form-control-sm"
+                              formControlName="supplierProductUrl"
+                              placeholder="https://supplier-link..."
+                            />
+                          </div>
+                        </td>
+                      }
                       <td>
                         @if (variantsArray.length > 1) {
                           <button
@@ -333,6 +390,55 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
             </div>
           </div>
 
+          @if (isDropshippingEnabled() || isDropshipMode()) {
+            <div class="card form-card">
+              <h2 class="card-title">🚚 Fulfillment &amp; Dropshipping</h2>
+
+              <div class="form-group">
+                <label class="form-label" for="fulfillmentType"
+                  >Fulfillment Model</label
+                >
+                <select
+                  id="fulfillmentType"
+                  class="form-control"
+                  formControlName="fulfillmentType"
+                  (change)="onFulfillmentChange()"
+                >
+                  <option value="in_house">In-House Stocked Inventory</option>
+                  <option value="dropship">🚚 Dropshipped by Supplier</option>
+                </select>
+              </div>
+
+              @if (isDropshipMode()) {
+                <div class="form-group">
+                  <label class="form-label" for="supplierId"
+                    >Assigned Supplier</label
+                  >
+                  <select
+                    id="supplierId"
+                    class="form-control"
+                    formControlName="supplierId"
+                  >
+                    <option [ngValue]="null">Select a supplier...</option>
+                    @for (s of suppliers(); track s.id) {
+                      <option [value]="s.id">
+                        {{ s.name }} ({{ s.defaultLeadTimeDays }}d lead)
+                      </option>
+                    }
+                  </select>
+                  @if (suppliers().length === 0) {
+                    <span class="field-hint">
+                      No suppliers configured yet — add one in
+                      <a [routerLink]="['/admin', storeSlug, 'dropshipping']"
+                        >Dropshipping Hub</a
+                      >.
+                    </span>
+                  }
+                </div>
+              }
+            </div>
+          }
+
           <!-- Card: Pricing -->
           <div class="card form-card">
             <h2 class="card-title">Pricing</h2>
@@ -340,7 +446,9 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
             <div class="form-group">
               <label class="form-label" for="basePrice">Base Price *</label>
               <div class="price-input-wrapper">
-                <span class="currency-prefix">{{ tenantContext.currencySymbol() }}</span>
+                <span class="currency-prefix">{{
+                  tenantContext.currencySymbol()
+                }}</span>
                 <input
                   id="basePrice"
                   type="number"
@@ -364,7 +472,9 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                 >Compare-At Price</label
               >
               <div class="price-input-wrapper">
-                <span class="currency-prefix">{{ tenantContext.currencySymbol() }}</span>
+                <span class="currency-prefix">{{
+                  tenantContext.currencySymbol()
+                }}</span>
                 <input
                   id="compareAtPrice"
                   type="number"
@@ -380,9 +490,13 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="costPrice">Cost Price (COGS)</label>
+              <label class="form-label" for="costPrice"
+                >Cost Price (COGS)</label
+              >
               <div class="price-input-wrapper">
-                <span class="currency-prefix">{{ tenantContext.currencySymbol() }}</span>
+                <span class="currency-prefix">{{
+                  tenantContext.currencySymbol()
+                }}</span>
                 <input
                   id="costPrice"
                   type="number"
@@ -708,6 +822,7 @@ export class StoreAdminProductFormComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly catalogService = inject(CatalogService);
+  private readonly commerceService = inject(CommerceAdminService);
   readonly tenantContext = inject(TenantContextService);
 
   storeSlug = "";
@@ -716,7 +831,13 @@ export class StoreAdminProductFormComponent implements OnInit {
   readonly isSubmitting = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
   readonly categories = signal<Category[]>([]);
+  readonly suppliers = signal<Supplier[]>([]);
   readonly imageUrls = signal<string[]>([]);
+
+  readonly isDropshippingEnabled = computed(() => {
+    const t = this.tenantContext.currentTenant();
+    return Boolean(t?.dropshippingEnabled ?? t?.dropshipping_enabled ?? false);
+  });
 
   manualImageUrl = "";
 
@@ -729,10 +850,31 @@ export class StoreAdminProductFormComponent implements OnInit {
     costPrice: [null, [Validators.min(0)]],
     currency: [this.tenantContext.currencyCode()],
     categoryId: [null],
+    fulfillmentType: ["in_house"],
+    supplierId: [null],
     isActive: [true],
     isFeatured: [false],
     variants: this.fb.array([]),
   });
+
+  isDropshipMode(): boolean {
+    return this.form.get("fulfillmentType")?.value === "dropship";
+  }
+
+  onFulfillmentChange(): void {
+    if (this.isDropshipMode()) {
+      for (const ctrl of this.variantsArray.controls) {
+        if (!this.isEditMode()) {
+          ctrl.patchValue({ trackInventory: false });
+        }
+      }
+    } else {
+      this.form.patchValue({ supplierId: null });
+      for (const ctrl of this.variantsArray.controls) {
+        ctrl.patchValue({ trackInventory: true });
+      }
+    }
+  }
 
   private readonly _syncCurrencyEffect = effect(() => {
     const storeCurrency = this.tenantContext.currencyCode();
@@ -756,6 +898,17 @@ export class StoreAdminProductFormComponent implements OnInit {
     this.isEditMode.set(!!this.productId);
 
     this.loadCategories();
+    if (this.isDropshippingEnabled()) {
+      this.loadSuppliers();
+    } else if (this.storeSlug) {
+      this.tenantContext.loadCurrentTenant(this.storeSlug).subscribe({
+        next: (t) => {
+          if (t?.dropshippingEnabled || t?.dropshipping_enabled) {
+            this.loadSuppliers();
+          }
+        },
+      });
+    }
 
     if (this.productId) {
       this.loadExistingProduct(this.productId);
@@ -773,6 +926,13 @@ export class StoreAdminProductFormComponent implements OnInit {
     });
   }
 
+  loadSuppliers(): void {
+    this.commerceService.listSuppliers(this.storeSlug, true).subscribe({
+      next: (sups) => this.suppliers.set(sups),
+      error: () => this.suppliers.set([]),
+    });
+  }
+
   loadExistingProduct(id: string): void {
     this.catalogService.adminGetProduct(this.storeSlug, id).subscribe({
       next: (product) => {
@@ -785,6 +945,9 @@ export class StoreAdminProductFormComponent implements OnInit {
           costPrice: product.costPrice ?? product.cost_price ?? null,
           currency: product.currency,
           categoryId: product.categoryId ?? product.category_id,
+          fulfillmentType:
+            product.fulfillmentType ?? product.fulfillment_type ?? "in_house",
+          supplierId: product.supplierId ?? product.supplier_id ?? null,
           isActive: product.isActive ?? product.is_active,
           isFeatured: product.isFeatured ?? product.is_featured,
         });
@@ -807,6 +970,10 @@ export class StoreAdminProductFormComponent implements OnInit {
               v.price ?? null,
               v.costPrice ?? v.cost_price ?? null,
               v.id,
+              v.trackInventory ?? v.track_inventory ?? true,
+              v.supplierSku ?? v.supplier_sku ?? null,
+              v.supplierShippingCost ?? v.supplier_shipping_cost ?? null,
+              v.supplierProductUrl ?? v.supplier_product_url ?? null,
             );
           }
         } else {
@@ -840,6 +1007,10 @@ export class StoreAdminProductFormComponent implements OnInit {
     price: number | null = null,
     costPrice: number | null = null,
     id: string | null = null,
+    trackInventory = true,
+    supplierSku: string | null = null,
+    supplierShippingCost: number | null = null,
+    supplierProductUrl: string | null = null,
   ): void {
     const group = this.fb.group({
       id: [id],
@@ -848,6 +1019,12 @@ export class StoreAdminProductFormComponent implements OnInit {
       price: [price],
       costPrice: [costPrice],
       inventoryQuantity: [qty, [Validators.required, Validators.min(0)]],
+      trackInventory: [
+        this.isDropshipMode() && id === null ? false : trackInventory,
+      ],
+      supplierSku: [supplierSku],
+      supplierShippingCost: [supplierShippingCost],
+      supplierProductUrl: [supplierProductUrl],
     });
     this.variantsArray.push(group);
   }
@@ -916,6 +1093,9 @@ export class StoreAdminProductFormComponent implements OnInit {
         costPrice: fv.costPrice,
         currency: fv.currency,
         categoryId: fv.categoryId,
+        fulfillmentType: fv.fulfillmentType || "in_house",
+        supplierId:
+          fv.fulfillmentType === "dropship" ? fv.supplierId || null : null,
         isActive: fv.isActive,
         isFeatured: fv.isFeatured,
         variants: fv.variants.map((v: any) => ({
@@ -923,8 +1103,18 @@ export class StoreAdminProductFormComponent implements OnInit {
           sku: v.sku,
           name: v.name,
           price: v.price && Number(v.price) > 0 ? Number(v.price) : null,
-          costPrice: v.costPrice !== null && v.costPrice !== '' ? Number(v.costPrice) : null,
+          costPrice:
+            v.costPrice !== null && v.costPrice !== ""
+              ? Number(v.costPrice)
+              : null,
           inventoryQuantity: Number(v.inventoryQuantity || 0),
+          trackInventory: v.trackInventory !== false,
+          supplierSku: v.supplierSku?.trim() || null,
+          supplierShippingCost:
+            v.supplierShippingCost !== null && v.supplierShippingCost !== ""
+              ? Number(v.supplierShippingCost)
+              : null,
+          supplierProductUrl: v.supplierProductUrl?.trim() || null,
         })),
         images: this.imageUrls().map((url, idx) => ({
           url,
@@ -956,14 +1146,27 @@ export class StoreAdminProductFormComponent implements OnInit {
         costPrice: fv.costPrice,
         currency: fv.currency,
         categoryId: fv.categoryId,
+        fulfillmentType: fv.fulfillmentType || "in_house",
+        supplierId:
+          fv.fulfillmentType === "dropship" ? fv.supplierId || null : null,
         isActive: fv.isActive,
         isFeatured: fv.isFeatured,
         variants: fv.variants.map((v: any) => ({
           sku: v.sku,
           name: v.name,
           price: v.price && Number(v.price) > 0 ? Number(v.price) : null,
-          costPrice: v.costPrice !== null && v.costPrice !== '' ? Number(v.costPrice) : null,
+          costPrice:
+            v.costPrice !== null && v.costPrice !== ""
+              ? Number(v.costPrice)
+              : null,
           inventoryQuantity: Number(v.inventoryQuantity || 0),
+          trackInventory: v.trackInventory !== false,
+          supplierSku: v.supplierSku?.trim() || null,
+          supplierShippingCost:
+            v.supplierShippingCost !== null && v.supplierShippingCost !== ""
+              ? Number(v.supplierShippingCost)
+              : null,
+          supplierProductUrl: v.supplierProductUrl?.trim() || null,
         })),
         images: this.imageUrls().map((url, idx) => ({
           url,

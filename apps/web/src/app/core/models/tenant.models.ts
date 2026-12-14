@@ -9,4 +9,6 @@ export interface Tenant {
   logo_url?: string | null;
   isActive?: boolean;
   is_active?: boolean;
+  dropshippingEnabled?: boolean;
+  dropshipping_enabled?: boolean;
 }

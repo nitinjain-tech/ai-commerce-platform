@@ -54,6 +54,10 @@ class Order(Base, TimestampMixin, TenantMixin):
     subtotal: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
+    carrier: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    tracking_number: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    tracking_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    shipped_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     items: Mapped[List["OrderItem"]] = relationship(
@@ -106,6 +110,15 @@ class OrderItem(Base, TimestampMixin, TenantMixin):
         Numeric(10, 2), default=Decimal("0.00"), nullable=False
     )
     line_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    supplier_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("suppliers.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    supplier_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    supplier_sku: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    supplier_order_ref: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    fulfillment_status: Mapped[str] = mapped_column(String(32), default="in_house", nullable=False)
 
     order: Mapped["Order"] = relationship("Order", back_populates="items")
 

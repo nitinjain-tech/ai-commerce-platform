@@ -167,22 +167,24 @@ import { StoreCurrencyPipe } from "../../shared/pipes/store-currency.pipe";
                 </td>
                 <td>{{ item.price | storeCurrency }}</td>
                 <td>
-                  <strong>{{ item.inventoryQuantity }}</strong>
+                  <strong>{{ item.stockStatus === 'supplier_fulfilled' ? '∞' : item.inventoryQuantity }}</strong>
                 </td>
-                <td>{{ item.lowStockThreshold }}</td>
+                <td>{{ item.stockStatus === 'supplier_fulfilled' ? '—' : item.lowStockThreshold }}</td>
                 <td>
                   <span
                     class="status-badge"
-                    [class.in-stock]="item.stockStatus === 'in_stock'"
+                    [class.in-stock]="item.stockStatus === 'in_stock' || item.stockStatus === 'supplier_fulfilled'"
                     [class.low-stock]="item.stockStatus === 'low_stock'"
                     [class.out-of-stock]="item.stockStatus === 'out_of_stock'"
                   >
                     {{
-                      item.stockStatus === "in_stock"
-                        ? "In Stock"
-                        : item.stockStatus === "low_stock"
-                          ? "Low Stock"
-                          : "Out of Stock"
+                      item.stockStatus === "supplier_fulfilled"
+                        ? "🚚 Supplier Fulfilled"
+                        : item.stockStatus === "in_stock"
+                          ? "In Stock"
+                          : item.stockStatus === "low_stock"
+                            ? "Low Stock"
+                            : "Out of Stock"
                     }}
                   </span>
                 </td>
