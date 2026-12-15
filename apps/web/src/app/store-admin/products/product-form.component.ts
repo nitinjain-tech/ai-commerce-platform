@@ -287,23 +287,31 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
           <div class="card form-card">
             <h2 class="card-title">Media & Images</h2>
             <p class="card-subtitle">
-              Upload product images or enter image URLs.
+              Upload product images or enter image URLs. Uploaded images are stored permanently in PostgreSQL.
             </p>
+
+            @if (uploadError()) {
+              <div class="alert alert-error" style="margin-bottom:0.85rem;">
+                {{ uploadError() }}
+              </div>
+            }
 
             <div class="upload-dropzone">
               <input
                 type="file"
                 id="fileUpload"
                 (change)="onFileSelected($event)"
-                accept="image/*"
+                [disabled]="isUploadingMedia()"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 class="file-input-hidden"
               />
               <label for="fileUpload" class="dropzone-label">
-                <span class="upload-icon">📷</span>
+                <span class="upload-icon">{{ isUploadingMedia() ? '⏳' : '📷' }}</span>
                 <span class="upload-prompt">
-                  <strong>Click to upload an image</strong> or drag and drop
+                  <strong>{{ isUploadingMedia() ? 'Uploading image to database...' : 'Click to upload an image' }}</strong>
+                  @if (!isUploadingMedia()) { or drag and drop }
                 </span>
-                <span class="upload-hint">PNG, JPG, WEBP up to 5MB</span>
+                <span class="upload-hint">PNG, JPG, WEBP, GIF up to 5MB</span>
               </label>
             </div>
 
@@ -313,7 +321,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                 type="text"
                 [(ngModel)]="manualImageUrl"
                 [ngModelOptions]="{ standalone: true }"
-                placeholder="Or paste an image URL (e.g. Unsplash URL)..."
+                placeholder="Or paste an https:// image URL..."
                 class="form-control form-control-sm"
               />
               <button
@@ -329,9 +337,19 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
             <!-- Image previews -->
             @if (imageUrls().length > 0) {
               <div class="image-previews-grid">
-                @for (imgUrl of imageUrls(); track imgUrl; let i = $index) {
-                  <div class="preview-tile" [class.is-primary]="i === 0">
-                    <img [src]="imgUrl | mediaUrl" alt="Product preview" />
+                @for (imgUrl of imageUrls(); track $index; let i = $index) {
+                  <div class="preview-tile" [class.is-primary]="i === 0" [class.is-broken]="brokenImageUrls()[imgUrl]">
+                    @if (!brokenImageUrls()[imgUrl]) {
+                      <img
+                        [src]="imgUrl | mediaUrl"
+                        alt="Product preview"
+                        (error)="markPreviewBroken(imgUrl)"
+                      />
+                    } @else {
+                      <div class="broken-preview-box" title="File missing on server — remove or replace it">
+                        <span>⚠ Missing</span>
+                      </div>
+                    }
                     <button
                       type="button"
                       class="remove-img-btn"
@@ -342,6 +360,15 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                     </button>
                     @if (i === 0) {
                       <span class="primary-badge">Cover</span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="set-cover-btn"
+                        (click)="setAsCover(i)"
+                        title="Make this the main product cover image"
+                      >
+                        Set Cover
+                      </button>
                     }
                   </div>
                 }
@@ -770,6 +797,22 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
       .preview-tile.is-primary {
         border: 2px solid #3b82f6;
       }
+      .preview-tile.is-broken {
+        border: 2px dashed #ef4444;
+        background: #fef2f2;
+      }
+      .broken-preview-box {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        color: #b91c1c;
+        text-align: center;
+        padding: 4px;
+      }
       .remove-img-btn {
         position: absolute;
         top: 2px;
@@ -797,6 +840,19 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
         padding: 1px 3px;
         border-radius: 2px;
         text-transform: uppercase;
+      }
+      .set-cover-btn {
+        position: absolute;
+        bottom: 2px;
+        left: 2px;
+        background: rgba(15, 23, 42, 0.78);
+        color: #ffffff;
+        border: none;
+        font-size: 8px;
+        font-weight: 700;
+        padding: 2px 4px;
+        border-radius: 2px;
+        cursor: pointer;
       }
 
       .checkbox-group {
@@ -833,6 +889,9 @@ export class StoreAdminProductFormComponent implements OnInit {
   readonly categories = signal<Category[]>([]);
   readonly suppliers = signal<Supplier[]>([]);
   readonly imageUrls = signal<string[]>([]);
+  readonly isUploadingMedia = signal<boolean>(false);
+  readonly uploadError = signal<string | null>(null);
+  readonly brokenImageUrls = signal<Record<string, boolean>>({});
 
   readonly isDropshippingEnabled = computed(() => {
     const t = this.tenantContext.currentTenant();
@@ -1048,21 +1107,38 @@ export class StoreAdminProductFormComponent implements OnInit {
   }
 
   onFileSelected(event: any): void {
-    const file = event.target.files?.[0];
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (input) {
+      input.value = "";
+    }
     if (!file) return;
 
+    this.isUploadingMedia.set(true);
+    this.uploadError.set(null);
     this.catalogService.adminUploadMedia(this.storeSlug, file).subscribe({
       next: (res) => {
-        this.imageUrls.update((imgs) => [...imgs, res.url]);
+        this.isUploadingMedia.set(false);
+        this.imageUrls.update((imgs) => {
+          // Put freshly uploaded image first if previous cover image is broken
+          if (imgs.length > 0 && this.brokenImageUrls()[imgs[0]]) {
+            return [res.url, ...imgs];
+          }
+          return [...imgs, res.url];
+        });
       },
       error: (err) => {
-        alert("File upload failed: " + (err.error?.detail || err.message));
+        this.isUploadingMedia.set(false);
+        this.uploadError.set(
+          "Image upload failed: " + (err.error?.detail || err.message),
+        );
       },
     });
   }
 
   addManualImage(): void {
     if (this.manualImageUrl.trim()) {
+      this.uploadError.set(null);
       this.imageUrls.update((imgs) => [...imgs, this.manualImageUrl.trim()]);
       this.manualImageUrl = "";
     }
@@ -1070,6 +1146,18 @@ export class StoreAdminProductFormComponent implements OnInit {
 
   removeImage(index: number): void {
     this.imageUrls.update((imgs) => imgs.filter((_, i) => i !== index));
+  }
+
+  setAsCover(index: number): void {
+    this.imageUrls.update((imgs) => {
+      if (index <= 0 || index >= imgs.length) return imgs;
+      const chosen = imgs[index];
+      return [chosen, ...imgs.filter((_, i) => i !== index)];
+    });
+  }
+
+  markPreviewBroken(url: string): void {
+    this.brokenImageUrls.update((prev) => ({ ...prev, [url]: true }));
   }
 
   onSubmit(): void {

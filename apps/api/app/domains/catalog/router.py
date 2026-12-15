@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import require_store_role
 from app.core.config import get_settings
 from app.core.errors import BadRequestError, NotFoundError
-from app.core.validation import CONTENT_TYPE_BY_EXT, SAFE_MEDIA_MIME_TYPES, validate_and_sniff_image
+from app.core.validation import (
+    CONTENT_TYPE_BY_EXT,
+    EXT_BY_CONTENT_TYPE,
+    SAFE_MEDIA_MIME_TYPES,
+    validate_and_sniff_image,
+)
 from app.db.rls import set_tenant_rls_context
 from app.db.session import get_db_session
 from app.domains.auth.models import User
@@ -330,14 +335,15 @@ async def upload_image(
     if len(raw_bytes) > MAX_UPLOAD_BYTES:
         raise BadRequestError(detail="Image exceeds the 5 MB upload limit.")
 
-    # Sniff real binary magic bytes & strip/reject polyglots; never trust client Content-Type
+    # Sniff real binary magic bytes & reject polyglots; use real detected format
     verified_content_type = validate_and_sniff_image(raw_bytes, ext)
+    canonical_ext = EXT_BY_CONTENT_TYPE.get(verified_content_type, ext)
 
     tenant_id = await get_target_tenant_id(storeSlug, session)
     await set_tenant_rls_context(session, tenant_id=tenant_id)
 
     asset_id = uuid.uuid4()
-    safe_filename = f"{asset_id}.{ext}"
+    safe_filename = f"{asset_id}.{canonical_ext}"
     asset = MediaAsset(
         id=asset_id,
         tenant_id=tenant_id,
@@ -369,6 +375,8 @@ async def get_media_asset(
     headers = {
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Access-Control-Allow-Origin": "*",
         "Content-Security-Policy": "default-src 'none'; sandbox;",
     }
     if not is_safe_img:

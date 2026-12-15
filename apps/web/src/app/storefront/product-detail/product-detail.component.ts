@@ -39,11 +39,12 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
           <!-- Left Column: Image Gallery -->
           <div class="gallery-column">
             <div class="main-image-frame">
-              @if (activeImage()) {
+              @if (activeImage() && !brokenUrls()[activeImage()!]) {
                 <img
                   [src]="activeImage()! | mediaUrl"
                   [alt]="product()?.name"
                   class="main-image"
+                  (error)="markImageBroken(activeImage()!)"
                 />
               } @else {
                 <div class="main-image-placeholder" aria-label="No product image">
@@ -547,6 +548,11 @@ export class ProductDetailComponent implements OnInit {
   readonly isLoading = signal<boolean>(true);
   readonly errorMessage = signal<string | null>(null);
   readonly feedbackMessage = signal<string | null>(null);
+  readonly brokenUrls = signal<Record<string, boolean>>({});
+
+  markImageBroken(url: string): void {
+    this.brokenUrls.update((prev) => ({ ...prev, [url]: true }));
+  }
 
   readonly effectivePrice = computed(() => {
     const v = this.selectedVariant();
