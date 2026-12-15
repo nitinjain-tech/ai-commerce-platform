@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import delete, select
 
+import app.db.registry  # noqa: F401
 from app.core.currency import format_currency
 from app.core.security import hash_password
 from app.db.rls import set_tenant_rls_context

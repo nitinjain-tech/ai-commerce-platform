@@ -116,20 +116,38 @@ import { CommonModule } from '@angular/common';
       background: var(--bg-main);
     }
     .sidebar {
-      width: 260px;
+      width: 256px;
       flex-shrink: 0;
       background: #1e293b;
       color: #f8fafc;
       display: flex;
       flex-direction: column;
-      padding: 1.5rem 1rem;
+      padding: 1rem 0.85rem;
+      position: sticky;
+      top: 0;
+      align-self: flex-start;
+      min-height: 100vh;
+      max-height: 100vh;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+    }
+    .sidebar::-webkit-scrollbar {
+      width: 5px;
+    }
+    .sidebar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .sidebar::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 9999px;
     }
     .sidebar-backdrop {
       display: none;
     }
     .sidebar-header {
-      margin-bottom: 2rem;
-      padding-left: 0.5rem;
+      margin-bottom: 1rem;
+      padding-left: 0.4rem;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -160,13 +178,12 @@ import { CommonModule } from '@angular/common';
     .sidebar-nav {
       display: flex;
       flex-direction: column;
-      gap: 0.35rem;
-      flex: 1;
+      gap: 0.2rem;
     }
     .nav-item {
-      padding: 0.625rem 0.875rem;
+      padding: 0.45rem 0.75rem;
       border-radius: var(--radius-sm);
-      font-size: 0.875rem;
+      font-size: 0.84rem;
       font-weight: 500;
       color: #94a3b8;
       text-decoration: none;
@@ -197,19 +214,22 @@ import { CommonModule } from '@angular/common';
       cursor: not-allowed;
     }
     .nav-section-title {
-      font-size: 0.6875rem;
+      font-size: 0.65rem;
       text-transform: uppercase;
       font-weight: 600;
       color: #64748b;
-      margin: 0.75rem 0.5rem 0.25rem;
+      margin: 0.45rem 0.5rem 0.15rem;
     }
     .nav-divider {
       height: 1px;
       background: #334155;
-      margin: 0.75rem 0;
+      margin: 0.45rem 0;
     }
     .sidebar-footer {
-      margin-top: auto;
+      margin-top: 0.65rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid #334155;
+      flex-shrink: 0;
     }
     .w-full {
       width: 100%;
@@ -301,6 +321,8 @@ import { CommonModule } from '@angular/common';
         top: 0;
         left: 0;
         bottom: 0;
+        align-self: auto;
+        max-height: none;
         z-index: 70;
         transform: translateX(-100%);
         transition: transform 0.2s ease;

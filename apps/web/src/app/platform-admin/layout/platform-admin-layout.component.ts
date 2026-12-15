@@ -26,7 +26,7 @@ import { CommonModule } from '@angular/common';
 
         <nav class="sidebar-nav">
           <a routerLink="/platform" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item" (click)="closeSidebar()">
-            🌐 Multi-Tenant Stores
+            🌐 All Partner Stores
           </a>
         </nav>
 
@@ -42,8 +42,8 @@ import { CommonModule } from '@angular/common';
               ☰
             </button>
             <div class="platform-indicator">
-              <span class="cross-tenant-badge">Cross-Tenant Mode</span>
-              <span class="text-muted supervisor-sub">Global Platform Supervision</span>
+              <span class="cross-tenant-badge">Platform Overview</span>
+              <span class="text-muted supervisor-sub">Global Store Network Management</span>
             </div>
           </div>
 

@@ -1,6 +1,6 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CartService } from '../../core/services/cart.service';
@@ -10,19 +10,16 @@ import { CommonModule } from '@angular/common';
 @Component({
   selector: 'app-storefront-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, CommonModule, FormsModule, CartDrawerComponent],
+  imports: [RouterOutlet, RouterLink, CommonModule, CartDrawerComponent],
   template: `
     <div class="storefront-wrapper">
       <header class="navbar">
         <div class="nav-container">
           <div class="logo-wrapper">
-            <a routerLink="/" class="logo" (click)="closeMobileMenu()">
+            <a routerLink="/" [queryParams]="storeQueryParams()" class="logo" (click)="closeMobileMenu()">
               <span class="logo-badge">🛒</span>
-              <span class="logo-text">{{ tenantContext.currentTenant()?.name || 'Commerce Platform' }}</span>
+              <span class="logo-text">{{ tenantContext.currentTenant()?.name || 'Velora Commerce' }}</span>
             </a>
-            <button type="button" class="switch-store-btn" (click)="openSwitchStoreModal()" title="Switch active store">
-              ⇄ Switch
-            </button>
           </div>
 
           <div class="mobile-header-actions">
@@ -46,15 +43,17 @@ import { CommonModule } from '@angular/common';
           </div>
 
           <nav class="nav-links" [class.mobile-open]="mobileMenuOpen()">
-            <a routerLink="/" class="nav-link" (click)="closeMobileMenu()">Home</a>
+            <a routerLink="/" [queryParams]="storeQueryParams()" class="nav-link" (click)="closeMobileMenu()">Home</a>
 
-            <button type="button" class="cart-nav-btn desktop-cart-btn" (click)="cartService.openDrawer()">
-              🛒 Cart
-              @if (cartService.itemCount() > 0) {
-                <span class="cart-badge">{{ cartService.itemCount() }}</span>
-              }
-            </button>
-            
+            @if (tenantContext.currentTenant()) {
+              <button type="button" class="cart-nav-btn desktop-cart-btn" (click)="cartService.openDrawer()">
+                🛒 Cart
+                @if (cartService.itemCount() > 0) {
+                  <span class="cart-badge">{{ cartService.itemCount() }}</span>
+                }
+              </button>
+            }
+
             @if (authService.isAuthenticated()) {
               <a routerLink="/account" class="nav-link" (click)="closeMobileMenu()">Account</a>
 
@@ -67,8 +66,8 @@ import { CommonModule } from '@angular/common';
                 <button class="btn btn-secondary btn-sm" (click)="closeMobileMenu(); authService.logout().subscribe()">Sign Out</button>
               </div>
             } @else {
-              <a routerLink="/login" class="nav-link" (click)="closeMobileMenu()">Sign In</a>
-              <a routerLink="/register" class="btn btn-primary btn-sm" (click)="closeMobileMenu()">Register</a>
+              <a routerLink="/login" [queryParams]="storeQueryParams()" class="nav-link" (click)="closeMobileMenu()">Sign In</a>
+              <a routerLink="/register" [queryParams]="storeQueryParams()" class="btn btn-primary btn-sm" (click)="closeMobileMenu()">Register</a>
             }
           </nav>
         </div>
@@ -80,51 +79,15 @@ import { CommonModule } from '@angular/common';
 
       <footer class="footer">
         <div class="footer-container">
-          <p>&copy; 2026 {{ tenantContext.currentTenant()?.name || 'AI Commerce Platform' }}. Multi-tenant modular monolith.</p>
+          @if (tenantContext.currentTenant(); as tenant) {
+            <p>&copy; 2026 {{ tenant.name }} · Powered by Velora Commerce</p>
+          } @else {
+            <p>&copy; 2026 Velora Commerce · Smart Storefronts. Sharper Profits.</p>
+          }
         </div>
       </footer>
 
       <app-cart-drawer></app-cart-drawer>
-
-      @if (showSwitchModal()) {
-        <div class="switch-backdrop" (click)="showSwitchModal.set(false)"></div>
-        <div class="switch-dialog" role="dialog" aria-label="Switch Store">
-          <div class="switch-head">
-            <h3>Switch Storefront</h3>
-            <button type="button" class="switch-close" (click)="showSwitchModal.set(false)">✕</button>
-          </div>
-          <p class="switch-sub">
-            Enter a store slug (e.g. <code>apex-athletics</code>) to preview or shop its catalog.
-          </p>
-
-          @if (authService.memberships().length > 0) {
-            <div class="switch-chips">
-              @for (m of authService.memberships(); track m.storeSlug) {
-                <button type="button" class="switch-chip" (click)="applyStoreSwitch(m.storeSlug)">
-                  🏪 {{ m.storeName || m.storeSlug }}
-                </button>
-              }
-            </div>
-          }
-
-          <form (ngSubmit)="applyStoreSwitch(switchSlugInput)" class="switch-form">
-            <input
-              type="text"
-              class="form-control"
-              [(ngModel)]="switchSlugInput"
-              name="switchSlugInput"
-              placeholder="e.g. apex-athletics"
-              required
-            />
-            <div class="switch-actions">
-              <button type="button" class="btn btn-secondary btn-sm" (click)="showSwitchModal.set(false)">Cancel</button>
-              <button type="submit" class="btn btn-primary btn-sm" [disabled]="!switchSlugInput.trim()">
-                Go to Store
-              </button>
-            </div>
-          </form>
-        </div>
-      }
     </div>
   `,
   styles: [`
@@ -328,84 +291,20 @@ import { CommonModule } from '@angular/common';
         font-size: 1rem;
       }
     }
-    .switch-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.45);
-      z-index: 90;
-    }
-    .switch-dialog {
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 92%;
-      max-width: 420px;
-      background: #ffffff;
-      border-radius: 0.875rem;
-      padding: 1.35rem;
-      z-index: 100;
-      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.2);
-    }
-    .switch-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.35rem;
-    }
-    .switch-head h3 {
-      margin: 0;
-      font-size: 1.05rem;
-      color: #0f172a;
-    }
-    .switch-close {
-      background: #f1f5f9;
-      border: none;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      cursor: pointer;
-    }
-    .switch-sub {
-      font-size: 0.82rem;
-      color: #64748b;
-      margin: 0 0 0.85rem;
-    }
-    .switch-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-      margin-bottom: 0.85rem;
-    }
-    .switch-chip {
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-radius: 9999px;
-      padding: 0.3rem 0.65rem;
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: #0f172a;
-      cursor: pointer;
-    }
-    .switch-form {
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-    }
-    .switch-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.5rem;
-    }
   `]
 })
 export class StorefrontLayoutComponent implements OnInit {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly authService = inject(AuthService);
   readonly tenantContext = inject(TenantContextService);
   readonly cartService = inject(CartService);
   readonly mobileMenuOpen = signal(false);
-  readonly showSwitchModal = signal(false);
-  switchSlugInput = '';
+
+  readonly storeQueryParams = computed(() => {
+    const slug = this.tenantContext.activeStoreSlug();
+    return slug ? { store: slug } : {};
+  });
 
   toggleMobileMenu(): void {
     this.mobileMenuOpen.update((v) => !v);
@@ -416,21 +315,45 @@ export class StorefrontLayoutComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.tenantContext.loadCurrentTenant().subscribe(() => {
+    this.syncTenantWithUrl();
+    this.router.events
+      .pipe(filter((e) => e instanceof NavigationEnd))
+      .subscribe(() => this.syncTenantWithUrl());
+  }
+
+  private syncTenantWithUrl(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    const querySlug = (qp.get('store') || qp.get('tenant') || '').toLowerCase().trim();
+    const path = this.router.url.split('?')[0];
+
+    if (querySlug) {
+      if (this.tenantContext.activeStoreSlug() !== querySlug || !this.tenantContext.currentTenant()) {
+        this.tenantContext.setActiveStoreSlug(querySlug);
+        this.cartService.loadCart().subscribe();
+      }
+      return;
+    }
+
+    const urlSlug = this.tenantContext.determineInitialSlug();
+    if (urlSlug) {
+      this.tenantContext.setActiveStoreSlug(urlSlug);
       this.cartService.loadCart().subscribe();
-    });
-  }
+      return;
+    }
 
-  openSwitchStoreModal(): void {
-    this.switchSlugInput = this.tenantContext.activeStoreSlug();
-    this.showSwitchModal.set(true);
-  }
-
-  applyStoreSwitch(rawSlug: string): void {
-    const cleanSlug = (rawSlug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
-    if (!cleanSlug) return;
-    this.showSwitchModal.set(false);
-    this.tenantContext.setActiveStoreSlug(cleanSlug);
-    window.location.href = '/?store=' + encodeURIComponent(cleanSlug);
+    // If user explicitly opened bare '/' without ?store= and no subdomain, reset back to platform home
+    if (path === '/' || path === '') {
+      if (this.tenantContext.activeStoreSlug() || this.tenantContext.currentTenant()) {
+        this.tenantContext.clearStoreContext();
+      } else {
+        this.tenantContext.loadCurrentTenant('').subscribe();
+      }
+    } else if (this.tenantContext.activeStoreSlug()) {
+      this.tenantContext.loadCurrentTenant().subscribe(() => {
+        if (this.tenantContext.currentTenant()) {
+          this.cartService.loadCart().subscribe();
+        }
+      });
+    }
   }
 }

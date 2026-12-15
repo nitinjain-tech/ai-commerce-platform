@@ -1,6 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -15,7 +16,7 @@ import { CommonModule } from '@angular/common';
 
       <aside class="sidebar" [class.open]="sidebarOpen()">
         <div class="sidebar-brand">
-          <a routerLink="/" class="brand-link" (click)="closeSidebar()">
+          <a routerLink="/" [queryParams]="storeQueryParams()" class="brand-link" (click)="closeSidebar()">
             <span>🛒 Storefront</span>
           </a>
           <button type="button" class="sidebar-close-btn" (click)="closeSidebar()" aria-label="Close navigation menu">
@@ -53,7 +54,7 @@ import { CommonModule } from '@angular/common';
             <span class="topbar-title">Customer Portal</span>
           </div>
           <div class="topbar-actions">
-            <a routerLink="/" class="btn btn-secondary btn-sm">Return to Store</a>
+            <a routerLink="/" [queryParams]="storeQueryParams()" class="btn btn-secondary btn-sm">Return to Store</a>
           </div>
         </header>
 
@@ -257,7 +258,16 @@ import { CommonModule } from '@angular/common';
 })
 export class CustomerLayoutComponent {
   readonly authService = inject(AuthService);
+  private readonly tenantContext = inject(TenantContextService);
   readonly sidebarOpen = signal(false);
+
+  readonly storeQueryParams = computed(() => {
+    const slug =
+      this.tenantContext.activeStoreSlug() ||
+      this.authService.memberships()[0]?.storeSlug ||
+      '';
+    return slug ? { store: slug } : {};
+  });
 
   toggleSidebar(): void {
     this.sidebarOpen.update((v) => !v);

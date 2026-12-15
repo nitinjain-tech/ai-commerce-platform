@@ -188,8 +188,8 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
               <div class="trust-item">
                 <span class="trust-icon">🔒</span>
                 <div>
-                  <strong>Secure Multi-Tenant Checkout</strong>
-                  <p>Row-Level Security guaranteed data privacy</p>
+                  <strong>Safe & Private Checkout</strong>
+                  <p>Your personal information and order history remain strictly private</p>
                 </div>
               </div>
             </div>

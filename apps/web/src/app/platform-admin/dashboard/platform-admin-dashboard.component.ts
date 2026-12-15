@@ -19,12 +19,12 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
   imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, PageHeaderComponent, LoadingSpinnerComponent, EmptyStateComponent],
   template: `
     <app-page-header
-      title="Platform Tenants & Stores"
-      subtitle="Super-admin oversight across all isolated commerce stores"
+      title="Partner Stores & Plans"
+      subtitle="Central management across all independent storefronts"
     >
       <div actions>
         <button class="btn btn-primary" (click)="openModal('create-tenant')">
-          + Provision New Store
+          + Create New Store
         </button>
       </div>
     </app-page-header>
@@ -66,9 +66,9 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
           <thead>
             <tr>
               <th>Store Name</th>
-              <th>Slug / Identifier</th>
+              <th>Store Handle</th>
               <th>Custom Domain</th>
-              <th>SaaS Plan</th>
+              <th>Plan Tier</th>
               <th>Dropshipping</th>
               <th>Storefront</th>
               <th>Actions</th>
@@ -168,48 +168,48 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
 
     <!-- How-to Guide -->
     <div class="card info-card">
-      <h3>🚀 New Tenant Onboarding Guide</h3>
+      <h3>🚀 New Store Onboarding Guide</h3>
       <div class="steps-grid">
         <div class="step-card">
           <div class="step-num">1</div>
           <div>
-            <strong>Provision Store</strong>
-            <p>Click "+ Provision New Store" to create a tenant with a unique slug (e.g. <code>my-brand</code>).</p>
+            <strong>Create Store</strong>
+            <p>Click "+ Create New Store" to launch a brand with a unique handle (e.g. <code>my-brand</code>).</p>
           </div>
         </div>
         <div class="step-card">
           <div class="step-num">2</div>
           <div>
-            <strong>Invite Store Admin</strong>
-            <p>Click "👤 Invite Admin" on the store row. This creates their account and grants <code>store_admin</code> access.</p>
+            <strong>Invite Store Owner</strong>
+            <p>Click "👤 Invite Admin" on the store row to create their owner account and grant management access.</p>
           </div>
         </div>
         <div class="step-card">
           <div class="step-num">3</div>
           <div>
-            <strong>Admin Logs In & Adds Products</strong>
-            <p>Store admin logs in at <code>/login</code> and is redirected to <code>/admin/&lt;slug&gt;</code> to manage products.</p>
+            <strong>Owner Adds Products</strong>
+            <p>Store owner signs in at <code>/login</code> to open their store studio and add products.</p>
           </div>
         </div>
         <div class="step-card">
           <div class="step-num">4</div>
           <div>
-            <strong>Customers Access Storefront</strong>
-            <p>Customers visit <code>/?store=&lt;slug&gt;</code> or via subdomain <code>&lt;slug&gt;.localhost:4200</code> to browse & shop.</p>
+            <strong>Shoppers Visit Storefront</strong>
+            <p>Customers browse and order online at <code>/?store=&lt;handle&gt;</code> or on the custom domain.</p>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Modal: Provision New Tenant -->
+    <!-- Modal: Create New Store -->
     @if (modalMode() === 'create-tenant') {
       <div class="modal-backdrop" (click)="closeModal()">
         <div class="modal-card card" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h3>Provision New Commerce Tenant</h3>
+            <h3>Create New Storefront</h3>
             <button class="close-btn" (click)="closeModal()">✕</button>
           </div>
-          <p class="modal-sub">Creates an isolated tenant partition with PostgreSQL RLS protection.</p>
+          <p class="modal-sub">Creates a dedicated storefront with completely private catalog, order, and customer data.</p>
 
           @if (modalError()) {
             <div class="alert alert-error">{{ modalError() }}</div>

@@ -14,13 +14,13 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
   imports: [CommonModule, RouterLink, PageHeaderComponent, EmptyStateComponent, StoreCurrencyPipe],
   template: `
     <app-page-header
-      title="Customer Account Overview"
-      subtitle="Manage your global identity, active store memberships, and orders"
+      title="My Account Overview"
+      subtitle="Manage your profile, store memberships, and orders"
     ></app-page-header>
 
     <div class="dashboard-grid">
       <div class="card profile-card">
-        <h3 class="card-title">Global Profile</h3>
+        <h3 class="card-title">Personal Profile</h3>
         <div class="info-row">
           <span class="label">Display Name:</span>
           <span class="value">{{ authService.currentUser()?.displayName }}</span>
@@ -30,7 +30,7 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
           <span class="value">{{ authService.currentUser()?.email }}</span>
         </div>
         <div class="info-row">
-          <span class="label">Global ID:</span>
+          <span class="label">Account ID:</span>
           <span class="value code-font">{{ authService.currentUser()?.id }}</span>
         </div>
       </div>
@@ -47,6 +47,9 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
                 </div>
                 <div class="membership-badge">
                   <span class="badge badge-primary">{{ m.role }}</span>
+                  <a routerLink="/" [queryParams]="{ store: m.storeSlug }" class="btn btn-secondary btn-xs">
+                    🛍️ Storefront
+                  </a>
                   @if (m.role === 'store_admin' || m.role === 'store_staff') {
                     <a [routerLink]="['/admin', m.storeSlug]" class="btn btn-secondary btn-xs">
                       Admin

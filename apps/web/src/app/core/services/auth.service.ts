@@ -1,9 +1,10 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap, catchError, throwError, of } from 'rxjs';
-import { AuthResponse, LoginRequest, RegisterRequest, User, UserRole, StoreMembership } from '../models/auth.models';
+import { Observable, tap, catchError, of } from 'rxjs';
+import { AuthResponse, LoginRequest, RegisterRequest, User, UserRole } from '../models/auth.models';
 import { TokenStorageService } from './token-storage.service';
+import { TenantContextService } from './tenant-context.service';
 
 @Injectable({
   providedIn: 'root'
@@ -12,6 +13,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly tokenStorage = inject(TokenStorageService);
+  private readonly injector = inject(Injector);
 
   private readonly _currentUser = signal<User | null>(null);
   readonly currentUser = this._currentUser.asReadonly();
@@ -48,16 +50,19 @@ export class AuthService {
   }
 
   logout(): Observable<void> {
+    const tc = this.injector.get(TenantContextService);
+    const activeSlug = tc.activeStoreSlug();
+    const loginExtras = activeSlug ? { queryParams: { store: activeSlug } } : undefined;
     return this.http.post<void>('/api/v1/auth/logout', {}, { withCredentials: true }).pipe(
       tap(() => {
         this.tokenStorage.clearToken();
         this._currentUser.set(null);
-        this.router.navigate(['/login']);
+        this.router.navigate(['/login'], loginExtras);
       }),
       catchError(() => {
         this.tokenStorage.clearToken();
         this._currentUser.set(null);
-        this.router.navigate(['/login']);
+        this.router.navigate(['/login'], loginExtras);
         return of(void 0);
       })
     );

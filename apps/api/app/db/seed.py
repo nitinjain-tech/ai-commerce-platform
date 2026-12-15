@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+import app.db.registry  # noqa: F401
 from app.core.security import hash_password
 from app.db.session import async_session_maker
 from app.domains.auth.models import Membership, User

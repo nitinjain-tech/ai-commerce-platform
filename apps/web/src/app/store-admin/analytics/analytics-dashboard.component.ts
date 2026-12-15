@@ -63,12 +63,12 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
           </div>
         </div>
 
-        <!-- Actionable Store Insights (AI-Ready) -->
+        <!-- Actionable Store Insights -->
         @if (a.insights.length > 0) {
           <div class="card insights-card">
             <div class="section-head">
               <h3>💡 Store Profitability &amp; Inventory Insights</h3>
-              <span class="ai-ready-badge">Smart Rules · AI-Ready</span>
+              <span class="ai-ready-badge">Smart Growth Advisor</span>
             </div>
             <div class="insights-grid">
               @for (ins of a.insights; track ins.title) {
