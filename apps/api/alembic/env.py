@@ -8,15 +8,7 @@ from app.core.config import get_settings
 from app.db.base import Base
 
 # Import all models to register with Base.metadata
-from app.domains.tenants.models import Tenant  # noqa
-from app.domains.auth.models import User, Membership, RefreshToken, AuditLog  # noqa
-from app.domains.jobs.models import BackgroundJob  # noqa
-from app.domains.catalog.models import Category, MediaAsset, Product, ProductImage, ProductVariant  # noqa
-from app.domains.cart.models import Cart, CartItem  # noqa
-from app.domains.dropshipping.models import Supplier  # noqa
-from app.domains.orders.models import Order, OrderItem, WebhookEvent  # noqa
-from app.domains.inventory.models import InventoryMovement  # noqa
-from app.domains.subscriptions.models import SubscriptionPlan, TenantSubscription  # noqa
+import app.db.registry  # noqa: F401
 
 config = context.config
 settings = get_settings()

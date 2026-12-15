@@ -21,7 +21,7 @@ import { StoreCurrencyPipe } from "../../shared/pipes/store-currency.pipe";
       <div>
         <h1 class="page-title">Inventory Management</h1>
         <p class="page-subtitle">
-          Real-time SKU stock levels, low-stock alerts, and audit ledger for
+          Real-time stock levels, low-stock alerts, and movement history for
           {{ storeSlug }}.
         </p>
       </div>

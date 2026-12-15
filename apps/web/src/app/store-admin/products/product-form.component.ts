@@ -287,7 +287,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
           <div class="card form-card">
             <h2 class="card-title">Media & Images</h2>
             <p class="card-subtitle">
-              Upload product images or enter image URLs. Uploaded images are stored permanently in PostgreSQL.
+              Upload product photos or paste an image link to showcase your item cleanly.
             </p>
 
             @if (uploadError()) {
@@ -308,7 +308,7 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
               <label for="fileUpload" class="dropzone-label">
                 <span class="upload-icon">{{ isUploadingMedia() ? '⏳' : '📷' }}</span>
                 <span class="upload-prompt">
-                  <strong>{{ isUploadingMedia() ? 'Uploading image to database...' : 'Click to upload an image' }}</strong>
+                  <strong>{{ isUploadingMedia() ? 'Uploading image...' : 'Click to upload an image' }}</strong>
                   @if (!isUploadingMedia()) { or drag and drop }
                 </span>
                 <span class="upload-hint">PNG, JPG, WEBP, GIF up to 5MB</span>

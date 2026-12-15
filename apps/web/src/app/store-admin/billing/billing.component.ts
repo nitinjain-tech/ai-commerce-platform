@@ -13,7 +13,7 @@ import { SubscriptionPlan, TenantSubscription } from '../../core/models/commerce
       <div>
         <h1 class="page-title">Plan & Usage</h1>
         <p class="page-subtitle">
-          SaaS subscription tier, inventory SKU quotas, and feature entitlements for {{ storeSlug }}.
+          Manage your active plan, product capacity, and included tools for {{ storeSlug }}.
         </p>
       </div>
       <div class="cycle-toggle">
