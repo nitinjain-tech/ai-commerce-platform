@@ -252,13 +252,32 @@ async def test_media_upload_magic_bytes_url_validation_and_headers(
     )
     assert res_xss.status_code == 400
 
-    # 2. Extension mismatch (JPEG magic inside .png) -> 400
-    res_mismatch = await client.post(
+    # 2. Invalid non-image binary bytes disguised as .png -> 400
+    res_corrupt = await client.post(
         f"/api/v1/admin/stores/{seed_tenant.slug}/storage/upload",
-        files={"file": ("mismatch.png", b"\xff\xd8\xff\xe0\x00\x10JFIF", "image/png")},
+        files={"file": ("corrupt.png", b"NOT_A_REAL_IMAGE_PAYLOAD", "image/png")},
         headers=headers,
     )
-    assert res_mismatch.status_code == 400
+    assert res_corrupt.status_code == 400
+
+    # 2b. Genuine JPEG uploaded with .jpg or .png extension is detected safely and served as image/jpeg
+    res_jpeg_compat = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/storage/upload",
+        files={"file": ("photo.png", b"\xff\xd8\xff\xe0\x00\x10JFIF", "image/png")},
+        headers=headers,
+    )
+    assert res_jpeg_compat.status_code == 200
+    assert res_jpeg_compat.json()["filename"].endswith(".jpg")
+    jpeg_get = await client.get(res_jpeg_compat.json()["url"])
+    assert jpeg_get.status_code == 200
+    assert jpeg_get.headers["content-type"] == "image/jpeg"
+    assert jpeg_get.headers["cross-origin-resource-policy"] == "cross-origin"
+
+    # 2c. Missing legacy /uploads/ returns 404 text/plain with cross-origin CORP (no CORB JSON block)
+    legacy_404 = await client.get("/uploads/new-store/missing_old_image.png")
+    assert legacy_404.status_code == 404
+    assert legacy_404.headers["content-type"].startswith("text/plain")
+    assert legacy_404.headers["cross-origin-resource-policy"] == "cross-origin"
 
     # 3. Genuine PNG header succeeds and serves strict sandbox CSP + nosniff
     res_ok = await client.post(

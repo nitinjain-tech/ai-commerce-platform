@@ -77,11 +77,12 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             @for (p of products(); track p.id) {
               <tr>
                 <td>
-                  @if (p.thumbnailUrl || p.thumbnail_url) {
+                  @if ((p.thumbnailUrl || p.thumbnail_url) && !brokenImages()[p.id]) {
                     <img
                       [src]="(p.thumbnailUrl || p.thumbnail_url) | mediaUrl"
                       [alt]="p.name"
                       class="table-thumb"
+                      (error)="markImageBroken(p.id)"
                     />
                   } @else {
                     <div class="table-thumb table-thumb-placeholder" title="No image uploaded">
@@ -327,6 +328,11 @@ export class StoreAdminProductListComponent implements OnInit {
   readonly categories = signal<Category[]>([]);
   readonly isLoading = signal<boolean>(true);
   readonly actionError = signal<string | null>(null);
+  readonly brokenImages = signal<Record<string, boolean>>({});
+
+  markImageBroken(productId: string): void {
+    this.brokenImages.update((prev) => ({ ...prev, [productId]: true }));
+  }
 
   readonly canDeleteProduct = computed(() => {
     const user = this.authService.currentUser();

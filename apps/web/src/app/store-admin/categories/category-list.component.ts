@@ -50,11 +50,12 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
             @for (cat of categories(); track cat.id) {
               <tr>
                 <td>
-                  @if (cat.imageUrl || cat.image_url) {
+                  @if ((cat.imageUrl || cat.image_url) && !brokenImages()[cat.id]) {
                     <img
                       [src]="(cat.imageUrl || cat.image_url) | mediaUrl"
                       [alt]="cat.name"
                       class="cat-thumb"
+                      (error)="markImageBroken(cat.id)"
                     />
                   } @else {
                     <div class="cat-thumb cat-thumb-placeholder" title="No cover image">
@@ -419,6 +420,11 @@ export class StoreAdminCategoryListComponent implements OnInit {
   readonly isModalOpen = signal<boolean>(false);
   readonly isSaving = signal<boolean>(false);
   readonly modalError = signal<string | null>(null);
+  readonly brokenImages = signal<Record<string, boolean>>({});
+
+  markImageBroken(catId: string): void {
+    this.brokenImages.update((prev) => ({ ...prev, [catId]: true }));
+  }
 
   editingCategoryId: string | null = null;
 

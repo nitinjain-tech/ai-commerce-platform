@@ -14,6 +14,13 @@ CONTENT_TYPE_BY_EXT = {
     "gif": "image/gif",
 }
 
+EXT_BY_CONTENT_TYPE = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+}
+
 SAFE_MEDIA_MIME_TYPES = frozenset(CONTENT_TYPE_BY_EXT.values())
 
 _CART_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
@@ -75,15 +82,9 @@ def validate_and_sniff_image(raw_bytes: bytes, declared_ext: str) -> str:
     elif len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
         detected_mime = "image/webp"
 
-    if not detected_mime:
+    if not detected_mime or detected_mime not in SAFE_MEDIA_MIME_TYPES:
         raise BadRequestError(
             detail="Invalid or corrupted image binary signature. Upload a genuine PNG, JPG, GIF, or WEBP file."
-        )
-
-    expected_mime = CONTENT_TYPE_BY_EXT[ext]
-    if detected_mime != expected_mime:
-        raise BadRequestError(
-            detail=f"File extension '.{ext}' does not match detected image format '{detected_mime}'."
         )
 
     return detected_mime

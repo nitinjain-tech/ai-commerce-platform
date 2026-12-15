@@ -19,11 +19,12 @@ import { environment } from '../../../environments/environment';
     <section class="store-hero">
       <div class="hero-container">
         <div class="store-meta">
-          @if (tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url) {
+          @if ((tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url) && !storeLogoBroken()) {
             <img
               [src]="(tenantContext.currentTenant()?.logoUrl || tenantContext.currentTenant()?.logo_url) | mediaUrl"
               [alt]="tenantContext.currentTenant()?.name"
               class="store-logo"
+              (error)="storeLogoBroken.set(true)"
             />
           }
           <div>
@@ -136,12 +137,13 @@ import { environment } from '../../../environments/environment';
           @for (prod of products(); track prod.id) {
             <a [routerLink]="['/products', prod.slug]" class="product-card">
               <div class="product-img-wrapper">
-                @if (prod.thumbnailUrl || prod.thumbnail_url) {
+                @if ((prod.thumbnailUrl || prod.thumbnail_url) && !brokenImages()[prod.id]) {
                   <img
                     [src]="(prod.thumbnailUrl || prod.thumbnail_url) | mediaUrl"
                     [alt]="prod.name"
                     class="product-img"
                     loading="lazy"
+                    (error)="markImageBroken(prod.id)"
                   />
                 } @else {
                   <div class="product-img-placeholder" aria-label="No product image">
@@ -590,6 +592,12 @@ export class StorefrontHomeComponent implements OnInit {
   readonly products = signal<ProductListItem[]>([]);
   readonly selectedCategorySlug = signal<string | null>(null);
   readonly isLoading = signal<boolean>(true);
+  readonly brokenImages = signal<Record<string, boolean>>({});
+  readonly storeLogoBroken = signal<boolean>(false);
+
+  markImageBroken(productId: string): void {
+    this.brokenImages.update((prev) => ({ ...prev, [productId]: true }));
+  }
 
   searchQuery = '';
   private searchTimeout: any;

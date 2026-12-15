@@ -90,8 +90,13 @@ import { SUPPORTED_CURRENCIES } from '../../shared/pipes/store-currency.pipe';
             <div class="form-group">
               <label for="logoUrl">Store Logo</label>
               <div class="logo-editor-row">
-                @if (logoUrl) {
-                  <img [src]="logoUrl | mediaUrl" alt="Store logo preview" class="logo-preview" />
+                @if (logoUrl && !logoBroken()) {
+                  <img
+                    [src]="logoUrl | mediaUrl"
+                    alt="Store logo preview"
+                    class="logo-preview"
+                    (error)="logoBroken.set(true)"
+                  />
                 } @else {
                   <div class="logo-placeholder">🏪</div>
                 }
@@ -101,6 +106,7 @@ import { SUPPORTED_CURRENCIES } from '../../shared/pipes/store-currency.pipe';
                     type="text"
                     class="form-control"
                     [(ngModel)]="logoUrl"
+                    (ngModelChange)="logoBroken.set(false)"
                     name="logoUrl"
                     placeholder="https://... or upload an image"
                   />
@@ -464,6 +470,7 @@ export class StoreAdminSettingsComponent implements OnInit {
   readonly isLoading = signal(true);
   readonly isSavingProfile = signal(false);
   readonly isUploadingLogo = signal(false);
+  readonly logoBroken = signal(false);
   readonly profileSuccess = signal<string | null>(null);
   readonly profileError = signal<string | null>(null);
 
@@ -538,6 +545,7 @@ export class StoreAdminSettingsComponent implements OnInit {
     this.catalogService.adminUploadMedia(this.storeSlug, file).subscribe({
       next: (res) => {
         this.logoUrl = res.url;
+        this.logoBroken.set(false);
         this.isUploadingLogo.set(false);
       },
       error: (err) => {

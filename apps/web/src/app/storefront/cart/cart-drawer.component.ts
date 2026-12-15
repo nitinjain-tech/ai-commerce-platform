@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { CartService } from '../../core/services/cart.service';
@@ -34,11 +34,12 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             <div class="cart-items-list">
               @for (item of cartService.cart().items; track item.id) {
                 <div class="cart-item">
-                  @if (item.thumbnailUrl) {
+                  @if (item.thumbnailUrl && !brokenImages()[item.id]) {
                     <img
                       [src]="item.thumbnailUrl | mediaUrl"
                       [alt]="item.productName"
                       class="item-thumb"
+                      (error)="markImageBroken(item.id)"
                     />
                   } @else {
                     <div class="item-thumb item-thumb-placeholder" aria-label="No image">
@@ -293,6 +294,11 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 export class CartDrawerComponent {
   readonly cartService = inject(CartService);
   private readonly router = inject(Router);
+  readonly brokenImages = signal<Record<string, boolean>>({});
+
+  markImageBroken(itemId: string): void {
+    this.brokenImages.update((prev) => ({ ...prev, [itemId]: true }));
+  }
 
   updateQty(itemId: string, qty: number): void {
     this.cartService.updateQuantity(itemId, qty).subscribe();

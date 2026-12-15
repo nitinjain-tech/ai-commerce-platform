@@ -1,9 +1,9 @@
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
@@ -14,6 +14,7 @@ from app.core.security_middleware import (
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
 )
+from app.core.validation import CONTENT_TYPE_BY_EXT
 from app.observability.middleware import ObservabilityMiddleware
 from app.tenants.middleware import TenantResolutionMiddleware
 
@@ -76,9 +77,36 @@ async def health_check():
     }
 
 
-# Static file serving for uploaded media assets
+# Legacy static file serving for /uploads with path-traversal protection and CORB-safe 404 headers
 os.makedirs(settings.LOCAL_STORAGE_PATH, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.LOCAL_STORAGE_PATH), name="uploads")
+
+
+@app.get("/uploads/{file_path:path}", tags=["Media"])
+async def serve_legacy_upload(file_path: str):
+    base_dir = Path(settings.LOCAL_STORAGE_PATH).resolve()
+    target = (base_dir / file_path).resolve()
+    if not target.is_relative_to(base_dir) or not target.is_file():
+        return Response(
+            content="Image not found",
+            status_code=404,
+            media_type="text/plain",
+            headers={
+                "Cross-Origin-Resource-Policy": "cross-origin",
+                "Cache-Control": "no-store",
+            },
+        )
+    ext = target.suffix.lstrip(".").lower()
+    mime = CONTENT_TYPE_BY_EXT.get(ext, "application/octet-stream")
+    return Response(
+        content=target.read_bytes(),
+        media_type=mime,
+        headers={
+            "Cross-Origin-Resource-Policy": "cross-origin",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "public, max-age=86400",
+        },
+    )
+
 
 # Mount API V1 routes
 app.include_router(api_v1_router, prefix=settings.API_V1_PREFIX)
