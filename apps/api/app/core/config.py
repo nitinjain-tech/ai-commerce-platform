@@ -10,7 +10,7 @@ _DEV_DEFAULT_JWT_SECRET = "development-secret-key-must-be-changed-in-production-
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
-    PROJECT_NAME: str = "AI Commerce Platform"
+    PROJECT_NAME: str = "DhanDesk"
     API_V1_PREFIX: str = "/api/v1"
     HOST: str = "0.0.0.0"
     PORT: int = 8000
