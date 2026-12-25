@@ -11,6 +11,8 @@ from app.domains.auth.models import User
 from app.domains.subscriptions.models import TenantSubscription
 from app.domains.subscriptions.schemas import (
     ChangePlanRequest,
+    PlatformPlanCurrencyUpdateRequest,
+    PlatformPlanUpdateRequest,
     PlatformSubscriptionOverview,
     PlatformSubscriptionUpdateRequest,
     StoreUsageRead,
@@ -122,6 +124,43 @@ async def get_platform_subscriptions(
     overview = await SubscriptionService.get_platform_overview(session)
     await session.commit()
     return overview
+
+
+@platform_router.get("/plans", response_model=List[SubscriptionPlanRead])
+async def list_platform_subscription_plans(
+    current_user: User = Depends(require_platform_admin),
+    session: AsyncSession = Depends(get_db_session),
+):
+    plans = await SubscriptionService.list_all_plans(session)
+    await session.commit()
+    return plans
+
+
+@platform_router.patch("/currency", response_model=List[SubscriptionPlanRead])
+async def update_platform_plan_currency(
+    data: PlatformPlanCurrencyUpdateRequest,
+    current_user: User = Depends(require_platform_admin),
+    session: AsyncSession = Depends(get_db_session),
+):
+    plans = await SubscriptionService.update_all_plans_currency(
+        session, data.currency, actor_user_id=current_user.id
+    )
+    await session.commit()
+    return plans
+
+
+@platform_router.patch("/plans/{planCode}", response_model=SubscriptionPlanRead)
+async def update_platform_subscription_plan(
+    data: PlatformPlanUpdateRequest,
+    plan_code: str = Path(..., alias="planCode"),
+    current_user: User = Depends(require_platform_admin),
+    session: AsyncSession = Depends(get_db_session),
+):
+    plan = await SubscriptionService.update_plan_pricing(
+        session, plan_code, data, actor_user_id=current_user.id
+    )
+    await session.commit()
+    return plan
 
 
 @platform_router.patch("/{tenantId}", response_model=TenantSubscriptionRead)

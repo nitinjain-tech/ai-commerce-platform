@@ -6,18 +6,29 @@ from typing import List, Optional
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ForbiddenError, NotFoundError
+from app.core.currency import SUPPORTED_CURRENCIES
+from app.core.errors import BadRequestError, ForbiddenError, NotFoundError
 from app.db.rls import set_tenant_rls_context
-from app.domains.auth.models import Membership
+from app.domains.auth.models import AuditLog, Membership
 from app.domains.catalog.models import Product, ProductVariant
 from app.domains.subscriptions.models import SubscriptionPlan, TenantSubscription
 from app.domains.subscriptions.schemas import (
+    PlatformPlanUpdateRequest,
     PlatformSubscriptionOverview,
     PlatformSubscriptionUpdateRequest,
     PlatformTenantSubscriptionSummary,
     StoreUsageRead,
 )
 from app.domains.tenants.models import Tenant
+
+
+def _validate_supported_currency(code: str) -> str:
+    clean = (code or "").strip().upper()
+    if clean not in SUPPORTED_CURRENCIES:
+        raise BadRequestError(
+            detail=f"Unsupported currency '{code}'. Supported currencies: {', '.join(SUPPORTED_CURRENCIES)}."
+        )
+    return clean
 
 
 class SubscriptionService:
@@ -40,6 +51,7 @@ class SubscriptionService:
                 code="starter",
                 name="Starter",
                 description="Free tier for new stores launching their first catalog.",
+                currency="INR",
                 monthly_price=Decimal("0.00"),
                 yearly_price=Decimal("0.00"),
                 max_products=20,
@@ -53,6 +65,7 @@ class SubscriptionService:
                 code="growth",
                 name="Growth",
                 description="For growing merchants needing bulk CSV stock imports and higher SKU limits.",
+                currency="INR",
                 monthly_price=Decimal("29.00"),
                 yearly_price=Decimal("290.00"),
                 max_products=250,
@@ -66,6 +79,7 @@ class SubscriptionService:
                 code="pro",
                 name="Pro",
                 description="High-volume multi-staff inventory and unlimited storefront scale.",
+                currency="INR",
                 monthly_price=Decimal("79.00"),
                 yearly_price=Decimal("790.00"),
                 max_products=10000,
@@ -89,6 +103,12 @@ class SubscriptionService:
             .where(SubscriptionPlan.is_active.is_(True))
             .order_by(SubscriptionPlan.monthly_price.asc())
         )
+        return list((await session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    async def list_all_plans(session: AsyncSession) -> List[SubscriptionPlan]:
+        await SubscriptionService.ensure_default_plans(session)
+        stmt = select(SubscriptionPlan).order_by(SubscriptionPlan.monthly_price.asc())
         return list((await session.execute(stmt)).scalars().all())
 
     @staticmethod
@@ -238,7 +258,7 @@ class SubscriptionService:
     ) -> TenantSubscription:
         sub = await SubscriptionService.get_or_provision_subscription(session, tenant_id)
         plan = await SubscriptionService.get_plan_by_code(session, plan_code)
-        if plan.monthly_price > 0 and not allow_paid:
+        if (plan.monthly_price > 0 or plan.yearly_price > 0) and not allow_paid:
             raise ForbiddenError(
                 detail=(
                     f"Upgrading to '{plan.name}' requires Platform Super Admin approval. "
@@ -276,7 +296,7 @@ class SubscriptionService:
     ) -> TenantSubscription:
         sub = await SubscriptionService.get_or_provision_subscription(session, tenant_id)
         plan = await SubscriptionService.get_plan_by_code(session, plan_code)
-        if plan.monthly_price <= 0:
+        if plan.monthly_price <= 0 and plan.yearly_price <= 0:
             return await SubscriptionService.change_plan(
                 session, tenant_id, plan.code, billing_cycle, allow_paid=True
             )
@@ -346,9 +366,79 @@ class SubscriptionService:
         ).scalar_one()
 
     @staticmethod
+    async def update_plan_pricing(
+        session: AsyncSession,
+        plan_code: str,
+        data: PlatformPlanUpdateRequest,
+        actor_user_id: uuid.UUID,
+    ) -> SubscriptionPlan:
+        await set_tenant_rls_context(session, is_platform_admin=True)
+        plan = await SubscriptionService.get_plan_by_code(session, plan_code)
+
+        before = {
+            "currency": plan.currency,
+            "monthly_price": str(plan.monthly_price),
+            "yearly_price": str(plan.yearly_price),
+        }
+
+        if data.currency is not None:
+            plan.currency = _validate_supported_currency(data.currency)
+        if data.monthly_price is not None:
+            plan.monthly_price = data.monthly_price.quantize(Decimal("0.01"))
+        if data.yearly_price is not None:
+            plan.yearly_price = data.yearly_price.quantize(Decimal("0.01"))
+
+        after = {
+            "currency": plan.currency,
+            "monthly_price": str(plan.monthly_price),
+            "yearly_price": str(plan.yearly_price),
+        }
+
+        session.add(
+            AuditLog(
+                tenant_id=None,
+                user_id=actor_user_id,
+                action="platform.plan_pricing_updated",
+                resource_type="subscription_plan",
+                resource_id=plan.code,
+                details={"before": before, "after": after},
+            )
+        )
+        await session.flush()
+        return plan
+
+    @staticmethod
+    async def update_all_plans_currency(
+        session: AsyncSession,
+        currency: str,
+        actor_user_id: uuid.UUID,
+    ) -> List[SubscriptionPlan]:
+        await set_tenant_rls_context(session, is_platform_admin=True)
+        normalized = _validate_supported_currency(currency)
+        plans = await SubscriptionService.list_all_plans(session)
+        previous_currencies = {p.code: p.currency for p in plans}
+
+        for plan in plans:
+            plan.currency = normalized
+
+        session.add(
+            AuditLog(
+                tenant_id=None,
+                user_id=actor_user_id,
+                action="platform.plan_currency_updated",
+                resource_type="subscription_plans",
+                resource_id="all",
+                details={"previous_currencies": previous_currencies, "new_currency": normalized},
+            )
+        )
+        await session.flush()
+        return plans
+
+    @staticmethod
     async def get_platform_overview(session: AsyncSession) -> PlatformSubscriptionOverview:
         await set_tenant_rls_context(session, is_platform_admin=True)
-        await SubscriptionService.ensure_default_plans(session)
+        plans = await SubscriptionService.ensure_default_plans(session)
+        overview_currency = plans[0].currency if plans and plans[0].currency else "INR"
         tenants = list(
             (await session.execute(select(Tenant).order_by(Tenant.name.asc()))).scalars().all()
         )
@@ -368,7 +458,7 @@ class SubscriptionService:
                     else plan.monthly_price
                 )
                 mrr += monthly_contrib
-                if plan.monthly_price > 0:
+                if monthly_contrib > 0:
                     paid_count += 1
             summaries.append(
                 PlatformTenantSubscriptionSummary(
@@ -377,7 +467,9 @@ class SubscriptionService:
                     tenant_slug=t.slug,
                     plan_code=plan.code,
                     plan_name=plan.name,
+                    currency=plan.currency or "INR",
                     monthly_price=plan.monthly_price,
+                    yearly_price=plan.yearly_price,
                     status=sub.status,
                     billing_cycle=sub.billing_cycle,
                     current_period_end=sub.current_period_end,
@@ -388,6 +480,7 @@ class SubscriptionService:
             )
 
         return PlatformSubscriptionOverview(
+            currency=overview_currency,
             mrr=mrr.quantize(Decimal("0.01")),
             active_count=active_count,
             paid_count=paid_count,
