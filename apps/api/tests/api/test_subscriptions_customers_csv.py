@@ -3,11 +3,12 @@ from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import create_access_token
 from app.core.security import hash_password
-from app.domains.auth.models import Membership, User
+from app.domains.auth.models import AuditLog, Membership, User
 from app.domains.catalog.models import Product, ProductVariant
 from app.domains.tenants.models import Tenant
 
@@ -87,10 +88,12 @@ async def test_saas_subscriptions_limits_csv_and_customers(
         "X-Tenant-Slug": seed_tenant.slug,
     }
 
-    # 1. Public plans list returns Starter, Growth, Pro
+    # 1. Public plans list returns Starter, Growth, Pro defaulting to INR
     plans_res = await client.get("/api/v1/subscriptions/plans")
     assert plans_res.status_code == 200
-    assert [p["code"] for p in plans_res.json()] == ["starter", "growth", "pro"]
+    plans_data = plans_res.json()
+    assert [p["code"] for p in plans_data] == ["starter", "growth", "pro"]
+    assert all(p["currency"] == "INR" for p in plans_data)
 
     # 2. Store subscription auto-provisions Starter with usage counts
     sub_res = await client.get(
@@ -210,8 +213,113 @@ async def test_saas_subscriptions_limits_csv_and_customers(
     assert shoppers[0]["ordersCount"] == 1
     assert Decimal(str(shoppers[0]["totalSpent"])) == Decimal("50.00")
 
-    # 7. Platform Admin sees MRR = $29.00
+    # 7. Platform Admin sees MRR = 29.00 in INR by default
     plat_res = await client.get("/api/v1/platform/subscriptions", headers=platform_headers)
     assert plat_res.status_code == 200
+    assert plat_res.json()["currency"] == "INR"
     assert Decimal(str(plat_res.json()["mrr"])) == Decimal("29.00")
     assert plat_res.json()["paidCount"] == 1
+
+    # 8. Non-super-admins (and unauthenticated callers) cannot modify plan currency or prices
+    assert (
+        await client.patch("/api/v1/platform/subscriptions/currency", json={"currency": "USD"})
+    ).status_code == 401
+    assert (
+        await client.patch(
+            "/api/v1/platform/subscriptions/plans/growth",
+            json={"monthlyPrice": 999, "yearlyPrice": 9990},
+        )
+    ).status_code == 401
+    assert (
+        await client.get("/api/v1/platform/subscriptions/plans", headers=admin_headers)
+    ).status_code == 403
+    assert (
+        await client.patch(
+            "/api/v1/platform/subscriptions/currency",
+            json={"currency": "USD"},
+            headers=admin_headers,
+        )
+    ).status_code == 403
+    assert (
+        await client.patch(
+            "/api/v1/platform/subscriptions/plans/growth",
+            json={"monthlyPrice": 999, "yearlyPrice": 9990},
+            headers=admin_headers,
+        )
+    ).status_code == 403
+    assert (
+        await client.patch(
+            "/api/v1/platform/subscriptions/plans/growth",
+            json={"monthlyPrice": 1},
+            headers=cust_headers,
+        )
+    ).status_code == 403
+
+    # 9. Validation rejects unsupported currencies and negative prices
+    bad_curr = await client.patch(
+        "/api/v1/platform/subscriptions/currency",
+        json={"currency": "XYZ"},
+        headers=platform_headers,
+    )
+    assert bad_curr.status_code == 400
+    neg_price = await client.patch(
+        "/api/v1/platform/subscriptions/plans/growth",
+        json={"monthlyPrice": -10},
+        headers=platform_headers,
+    )
+    assert neg_price.status_code == 422
+
+    # 10. Super Admin updates Growth price in INR -> reflected everywhere including MRR
+    upd_price = await client.patch(
+        "/api/v1/platform/subscriptions/plans/growth",
+        json={"monthlyPrice": 1499, "yearlyPrice": 14990},
+        headers=platform_headers,
+    )
+    assert upd_price.status_code == 200
+    assert upd_price.json()["currency"] == "INR"
+    assert Decimal(str(upd_price.json()["monthlyPrice"])) == Decimal("1499.00")
+    assert Decimal(str(upd_price.json()["yearlyPrice"])) == Decimal("14990.00")
+
+    plat_after_price = await client.get("/api/v1/platform/subscriptions", headers=platform_headers)
+    assert plat_after_price.json()["currency"] == "INR"
+    assert Decimal(str(plat_after_price.json()["mrr"])) == Decimal("1499.00")
+
+    # 11. Super Admin switches platform billing currency across all plans to USD
+    upd_curr = await client.patch(
+        "/api/v1/platform/subscriptions/currency",
+        json={"currency": "USD"},
+        headers=platform_headers,
+    )
+    assert upd_curr.status_code == 200
+    assert all(p["currency"] == "USD" for p in upd_curr.json())
+
+    public_after = await client.get("/api/v1/subscriptions/plans")
+    assert all(p["currency"] == "USD" for p in public_after.json())
+    store_sub_after = await client.get(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/subscription",
+        headers=admin_headers,
+    )
+    assert store_sub_after.json()["plan"]["currency"] == "USD"
+
+    plat_after_curr = await client.get("/api/v1/platform/subscriptions", headers=platform_headers)
+    assert plat_after_curr.json()["currency"] == "USD"
+
+    # 12. Yearly-only paid plan cannot be self-activated by store admin
+    await client.patch(
+        "/api/v1/platform/subscriptions/plans/starter",
+        json={"monthlyPrice": 0, "yearlyPrice": 100},
+        headers=platform_headers,
+    )
+    blocked_yearly_only = await client.post(
+        f"/api/v1/admin/stores/{seed_tenant.slug}/subscription/change-plan",
+        json={"planCode": "starter", "billingCycle": "yearly"},
+        headers=admin_headers,
+    )
+    assert blocked_yearly_only.status_code == 403
+
+    # 13. Audit logs recorded pricing and currency changes
+    audit_actions = list(
+        (await db_session.execute(select(AuditLog.action))).scalars().all()
+    )
+    assert "platform.plan_pricing_updated" in audit_actions
+    assert "platform.plan_currency_updated" in audit_actions

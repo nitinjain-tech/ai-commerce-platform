@@ -11,6 +11,7 @@ class SubscriptionPlanRead(BaseModel):
     code: str
     name: str
     description: Optional[str] = None
+    currency: str = "INR"
     monthly_price: Decimal = Field(..., alias="monthlyPrice")
     yearly_price: Decimal = Field(..., alias="yearlyPrice")
     max_products: int = Field(..., alias="maxProducts")
@@ -66,13 +67,33 @@ class PlatformSubscriptionUpdateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
+class PlatformPlanUpdateRequest(BaseModel):
+    currency: Optional[str] = Field(None, min_length=3, max_length=3)
+    monthly_price: Optional[Decimal] = Field(
+        None, ge=Decimal("0"), le=Decimal("9999999.99"), alias="monthlyPrice"
+    )
+    yearly_price: Optional[Decimal] = Field(
+        None, ge=Decimal("0"), le=Decimal("9999999.99"), alias="yearlyPrice"
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class PlatformPlanCurrencyUpdateRequest(BaseModel):
+    currency: str = Field(..., min_length=3, max_length=3)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 class PlatformTenantSubscriptionSummary(BaseModel):
     tenant_id: uuid.UUID = Field(..., alias="tenantId")
     tenant_name: str = Field(..., alias="tenantName")
     tenant_slug: str = Field(..., alias="tenantSlug")
     plan_code: str = Field(..., alias="planCode")
     plan_name: str = Field(..., alias="planName")
+    currency: str = "INR"
     monthly_price: Decimal = Field(..., alias="monthlyPrice")
+    yearly_price: Decimal = Field(Decimal("0.00"), alias="yearlyPrice")
     status: str
     billing_cycle: str = Field(..., alias="billingCycle")
     current_period_end: datetime = Field(..., alias="currentPeriodEnd")
@@ -84,6 +105,7 @@ class PlatformTenantSubscriptionSummary(BaseModel):
 
 
 class PlatformSubscriptionOverview(BaseModel):
+    currency: str = "INR"
     mrr: Decimal
     active_count: int = Field(..., alias="activeCount")
     paid_count: int = Field(..., alias="paidCount")
