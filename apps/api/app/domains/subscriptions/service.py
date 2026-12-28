@@ -59,6 +59,8 @@ class SubscriptionService:
                 max_staff_users=2,
                 allow_csv_export=True,
                 allow_bulk_import=False,
+                allow_ai=False,
+                ai_monthly_token_quota=0,
                 is_active=True,
             ),
             SubscriptionPlan(
@@ -73,6 +75,8 @@ class SubscriptionService:
                 max_staff_users=10,
                 allow_csv_export=True,
                 allow_bulk_import=True,
+                allow_ai=True,
+                ai_monthly_token_quota=250_000,
                 is_active=True,
             ),
             SubscriptionPlan(
@@ -87,6 +91,8 @@ class SubscriptionService:
                 max_staff_users=100,
                 allow_csv_export=True,
                 allow_bulk_import=True,
+                allow_ai=True,
+                ai_monthly_token_quota=2_000_000,
                 is_active=True,
             ),
         ]
@@ -379,6 +385,8 @@ class SubscriptionService:
             "currency": plan.currency,
             "monthly_price": str(plan.monthly_price),
             "yearly_price": str(plan.yearly_price),
+            "allow_ai": plan.allow_ai,
+            "ai_monthly_token_quota": plan.ai_monthly_token_quota,
         }
 
         if data.currency is not None:
@@ -388,10 +396,31 @@ class SubscriptionService:
         if data.yearly_price is not None:
             plan.yearly_price = data.yearly_price.quantize(Decimal("0.01"))
 
+        is_paid_plan = plan.monthly_price > 0 or plan.yearly_price > 0
+        if data.allow_ai is True and not is_paid_plan:
+            raise BadRequestError(
+                detail="AI capabilities can only be enabled on paid subscription plans."
+            )
+
+        if data.allow_ai is not None:
+            plan.allow_ai = data.allow_ai
+        if data.ai_monthly_token_quota is not None:
+            if data.ai_monthly_token_quota > 0 and not is_paid_plan:
+                raise BadRequestError(
+                    detail="AI token quotas can only be configured on paid subscription plans."
+                )
+            plan.ai_monthly_token_quota = data.ai_monthly_token_quota
+
+        if not is_paid_plan:
+            plan.allow_ai = False
+            plan.ai_monthly_token_quota = 0
+
         after = {
             "currency": plan.currency,
             "monthly_price": str(plan.monthly_price),
             "yearly_price": str(plan.yearly_price),
+            "allow_ai": plan.allow_ai,
+            "ai_monthly_token_quota": plan.ai_monthly_token_quota,
         }
 
         session.add(

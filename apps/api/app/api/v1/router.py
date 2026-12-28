@@ -1,5 +1,11 @@
 from fastapi import APIRouter
 
+from app.domains.ai.router import (
+    admin_router as admin_ai_router,
+)
+from app.domains.ai.router import (
+    platform_router as platform_ai_router,
+)
 from app.domains.analytics.router import admin_router as admin_analytics_router
 from app.domains.auth.router import router as auth_router
 from app.domains.cart.router import router as cart_router
@@ -59,3 +65,5 @@ api_v1_router.include_router(admin_dropshipping_router)
 api_v1_router.include_router(public_subscription_router)
 api_v1_router.include_router(admin_subscription_router)
 api_v1_router.include_router(platform_subscription_router)
+api_v1_router.include_router(admin_ai_router)
+api_v1_router.include_router(platform_ai_router)

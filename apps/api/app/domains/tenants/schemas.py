@@ -33,6 +33,7 @@ class TenantUpdate(BaseModel):
     logo_url: Optional[str] = Field(None, max_length=500, alias="logoUrl")
     is_active: Optional[bool] = None
     dropshipping_enabled: Optional[bool] = Field(None, alias="dropshippingEnabled")
+    ai_enabled: Optional[bool] = Field(None, alias="aiEnabled")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -70,6 +71,7 @@ class TenantRead(TenantBase):
     id: uuid.UUID
     is_active: bool = Field(..., alias="isActive")
     dropshipping_enabled: bool = Field(False, alias="dropshippingEnabled")
+    ai_enabled: bool = Field(False, alias="aiEnabled")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
@@ -83,6 +85,7 @@ class TenantPublicInfo(BaseModel):
     currency: str = "INR"
     logo_url: Optional[str] = Field(None, alias="logoUrl")
     dropshipping_enabled: bool = Field(False, alias="dropshippingEnabled")
+    ai_enabled: bool = Field(False, alias="aiEnabled")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 

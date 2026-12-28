@@ -176,6 +176,17 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 window = p_window
                 break
 
+        # Stricter rate limits on AI endpoints (admin & future storefront AI)
+        if "/ai/" in path or path.endswith("/ai"):
+            if method == "POST":
+                bucket_name = "ai_generate"
+                limit = 20
+                window = 60
+            else:
+                bucket_name = "ai_read"
+                limit = 60
+                window = 60
+
         allowed, remaining, retry_after = await rate_limiter.check_and_record(
             f"{bucket_name}:{client_ip}", limit=limit, window_seconds=window
         )

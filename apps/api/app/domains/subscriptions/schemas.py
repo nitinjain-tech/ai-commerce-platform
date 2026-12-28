@@ -19,6 +19,8 @@ class SubscriptionPlanRead(BaseModel):
     max_staff_users: int = Field(..., alias="maxStaffUsers")
     allow_csv_export: bool = Field(..., alias="allowCsvExport")
     allow_bulk_import: bool = Field(..., alias="allowBulkImport")
+    allow_ai: bool = Field(False, alias="allowAi")
+    ai_monthly_token_quota: int = Field(0, alias="aiMonthlyTokenQuota")
     is_active: bool = Field(..., alias="isActive")
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
@@ -74,6 +76,10 @@ class PlatformPlanUpdateRequest(BaseModel):
     )
     yearly_price: Optional[Decimal] = Field(
         None, ge=Decimal("0"), le=Decimal("9999999.99"), alias="yearlyPrice"
+    )
+    allow_ai: Optional[bool] = Field(None, alias="allowAi")
+    ai_monthly_token_quota: Optional[int] = Field(
+        None, ge=0, le=500_000_000, alias="aiMonthlyTokenQuota"
     )
 
     model_config = ConfigDict(populate_by_name=True)

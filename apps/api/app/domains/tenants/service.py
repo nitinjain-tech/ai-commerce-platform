@@ -77,7 +77,10 @@ class TenantService:
 
     @staticmethod
     async def update_tenant(
-        session: AsyncSession, tenant_id: uuid.UUID, data: TenantUpdate
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        data: TenantUpdate,
+        actor_user_id: Optional[uuid.UUID] = None,
     ) -> Tenant:
         tenant = await TenantService.get_by_id(session, tenant_id)
         if not tenant:
@@ -101,6 +104,21 @@ class TenantService:
             tenant.is_active = data.is_active
         if data.dropshipping_enabled is not None:
             tenant.dropshipping_enabled = data.dropshipping_enabled
+        if data.ai_enabled is not None and data.ai_enabled != tenant.ai_enabled:
+            from app.domains.auth.models import AuditLog
+
+            previous_ai = tenant.ai_enabled
+            tenant.ai_enabled = data.ai_enabled
+            session.add(
+                AuditLog(
+                    tenant_id=tenant.id,
+                    user_id=actor_user_id,
+                    action="platform.tenant_ai_toggled",
+                    resource_type="tenant",
+                    resource_id=str(tenant.id),
+                    details={"before": {"ai_enabled": previous_ai}, "after": {"ai_enabled": tenant.ai_enabled}},
+                )
+            )
 
         await session.flush()
         return tenant

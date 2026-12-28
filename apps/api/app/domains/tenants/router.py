@@ -83,8 +83,10 @@ async def update_tenant_by_platform(
     current_user: User = Depends(require_platform_admin),
     session: AsyncSession = Depends(get_db_session),
 ):
-    """Platform super admin endpoint to update tenant settings/flags (including dropshipping toggle)."""
-    tenant = await TenantService.update_tenant(session, tenant_id, data)
+    """Platform super admin endpoint to update tenant settings/flags (including dropshipping & AI toggles)."""
+    tenant = await TenantService.update_tenant(
+        session, tenant_id, data, actor_user_id=current_user.id
+    )
     await session.commit()
     await session.refresh(tenant)
     return tenant

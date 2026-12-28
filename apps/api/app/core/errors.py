@@ -63,6 +63,18 @@ class BadRequestError(AppException):
     detail = "The request was invalid."
 
 
+class TooManyRequestsError(AppException):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    title = "Too Many Requests"
+    detail = "Quota or rate limit exceeded."
+
+
+class ServiceUnavailableError(AppException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    title = "Service Unavailable"
+    detail = "The requested service is temporarily unavailable."
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:

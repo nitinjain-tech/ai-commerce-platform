@@ -29,6 +29,8 @@ class SubscriptionPlan(Base, TimestampMixin):
     max_staff_users: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
     allow_csv_export: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     allow_bulk_import: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    allow_ai: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    ai_monthly_token_quota: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 

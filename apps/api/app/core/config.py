@@ -1,10 +1,23 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import List, Union
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_DEFAULT_JWT_SECRET = "development-secret-key-must-be-changed-in-production-min-32-chars"
+
+
+def _resolve_root_env_file() -> str:
+    """
+    Resolve the single repo-root `.env` regardless of working directory.
+    Safe inside Docker containers (where `docker-compose.yml` is absent): falls back to
+    `".env"`, which pydantic-settings silently ignores while reading OS environment variables.
+    """
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "docker-compose.yml").is_file():
+            return str(parent / ".env")
+    return ".env"
 
 
 class Settings(BaseSettings):
@@ -87,14 +100,27 @@ class Settings(BaseSettings):
     AZURE_STORAGE_CONNECTION_STRING: Union[str, None] = None
     AZURE_STORAGE_CONTAINER: str = "media"
 
+    # AI Platform (defaults to deterministic mock provider in dev/test until configured)
+    AI_PROVIDER: str = "mock"
+    GEMINI_API_KEY: Union[str, None] = None
+    GEMINI_API_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
+    OPENAI_API_KEY: Union[str, None] = None
+    OPENAI_API_BASE_URL: str = "https://api.openai.com/v1"
+    AI_DEFAULT_CHAT_MODEL: str = "gemini-3.5-flash-lite"
+    AI_DEFAULT_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    AI_EMBEDDING_DIMENSIONS: int = 768
+    AI_REQUEST_TIMEOUT_SECONDS: float = 30.0
+    AI_MAX_RETRIES: int = 2
+    AI_DEFAULT_MAX_OUTPUT_TOKENS: int = 1024
+
     # Observability
     LOG_LEVEL: str = "INFO"
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_resolve_root_env_file(),
         env_file_encoding="utf-8",
         case_sensitive=True,
-        extra="ignore"
+        extra="ignore",
     )
 
     @property
