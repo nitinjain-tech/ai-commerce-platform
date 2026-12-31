@@ -205,12 +205,12 @@ import { SUPPORTED_CURRENCIES } from '../../shared/pipes/store-currency.pipe';
                     class="form-control"
                     [(ngModel)]="invitePassword"
                     name="invitePassword"
-                    placeholder="Min 8 chars (required for new user)"
+                    placeholder="e.g. StaffPass1 (8+ chars, A-z, 0-9)"
                   />
                 </div>
               </div>
               <div class="invite-actions">
-                <span class="field-hint">If the email already has an account, leave password blank.</span>
+                <span class="field-hint">New users need 8+ chars with uppercase, lowercase &amp; a number. Existing emails can leave blank.</span>
                 <button
                   type="submit"
                   class="btn btn-primary btn-sm"
@@ -578,7 +578,7 @@ export class StoreAdminSettingsComponent implements OnInit {
         },
         error: (err) => {
           this.isSavingProfile.set(false);
-          this.profileError.set(err?.error?.detail || 'Failed to save store settings.');
+          this.profileError.set(this.formatApiError(err, 'Failed to save store settings.'));
         },
       });
   }
@@ -609,9 +609,38 @@ export class StoreAdminSettingsComponent implements OnInit {
         },
         error: (err) => {
           this.isInviting.set(false);
-          this.staffError.set(err?.error?.detail || 'Failed to invite team member.');
+          this.staffError.set(this.formatApiError(err, 'Failed to invite team member.'));
         },
       });
+  }
+
+  private formatApiError(err: any, fallback: string): string {
+    const errors = err?.error?.errors;
+    if (Array.isArray(errors) && errors.length > 0) {
+      const labels: Record<string, string> = {
+        email: 'Email',
+        password: 'Password',
+        displayName: 'Full Name',
+        display_name: 'Full Name',
+        name: 'Store Name',
+        currency: 'Currency',
+        logoUrl: 'Logo URL',
+        logo_url: 'Logo URL',
+      };
+      const messages = errors.map((e: any) => {
+        const loc = Array.isArray(e?.loc) ? e.loc[e.loc.length - 1] : '';
+        const field = labels[loc] || (loc ? String(loc) : 'Field');
+        let msg = String(e?.msg || 'is invalid').replace(/^Value error,\s*/i, '');
+        if (loc === 'email' && msg.toLowerCase().includes('pattern')) {
+          msg = 'Please enter a valid email address (e.g. riya@store.com).';
+        } else if (loc === 'password' && msg.toLowerCase().includes('at least 8')) {
+          msg = 'Must be at least 8 characters with uppercase, lowercase, and a number.';
+        }
+        return `${field}: ${msg}`;
+      });
+      return messages.join(' · ');
+    }
+    return err?.error?.detail || fallback;
   }
 
   changeMemberRole(member: StoreStaffMember, role: 'store_staff' | 'store_admin'): void {
