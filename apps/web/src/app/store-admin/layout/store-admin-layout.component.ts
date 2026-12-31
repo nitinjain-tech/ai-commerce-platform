@@ -33,6 +33,9 @@ import { CommonModule } from '@angular/common';
           <a [routerLink]="['/admin', storeSlug, 'analytics']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
             📈 Analytics &amp; Profit
           </a>
+          <a [routerLink]="['/admin', storeSlug, 'ai']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
+            🤖 AI Copilot
+          </a>
           <div class="nav-divider"></div>
           <span class="nav-section-title">Catalogue</span>
           <a [routerLink]="['/admin', storeSlug, 'products']" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">

@@ -1,30 +1,44 @@
 import uuid
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Header, Path, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.types import AIChatRequest, AIMessage
-from app.auth.dependencies import require_platform_admin, require_store_role
+from app.auth.dependencies import (
+    get_optional_current_user,
+    require_platform_admin,
+    require_store_role,
+)
 from app.core.config import get_settings
-from app.core.errors import NotFoundError
+from app.core.errors import BadRequestError, NotFoundError
 from app.db.session import get_db_session
+from app.domains.ai.assistant import ShoppingAssistantService
 from app.domains.ai.copilot import AICopilotService
 from app.domains.ai.schemas import (
     AIPingRequest,
     AIPingResponse,
     AIPlatformConfigRead,
     AIPlatformConfigUpdate,
+    AIUsageLogItemRead,
     AnalyticsBriefRequest,
     AnalyticsBriefResponse,
+    ConversationHistoryRead,
     PlatformAIUsageOverview,
     ProductCopyRequest,
     ProductCopyResponse,
+    SearchIndexStatusRead,
+    SearchReindexRequest,
+    SearchReindexResponse,
     StoreAIStatusRead,
     StoreAIUsageSummary,
+    StorefrontAIStatusRead,
+    StorefrontChatRequest,
+    StorefrontChatResponse,
     TenantAIConfigUpdate,
     TenantAIStatusRead,
 )
+from app.domains.ai.search import AISearchService
 from app.domains.ai.service import (
     AIEntitlementService,
     AIGatewayService,
@@ -34,11 +48,16 @@ from app.domains.ai.service import (
 )
 from app.domains.auth.models import User
 from app.domains.tenants.service import TenantService
+from app.tenants.context import get_tenant_context
 
 platform_router = APIRouter(prefix="/platform/ai", tags=["Platform AI Admin"])
 admin_router = APIRouter(
     prefix="/admin/stores/{storeSlug}/ai",
     tags=["Store Admin AI"],
+)
+storefront_router = APIRouter(
+    prefix="/storefront/ai",
+    tags=["Storefront AI Assistant"],
 )
 
 
@@ -158,6 +177,20 @@ async def get_platform_ai_usage(
     return await AIGatewayService.get_platform_usage_overview(session, days=days)
 
 
+@platform_router.get("/logs", response_model=List[AIUsageLogItemRead])
+async def list_platform_ai_logs(
+    status: Optional[str] = Query(default=None, pattern=r"^(success|error|blocked)$"),
+    feature: Optional[str] = Query(default=None, max_length=64),
+    limit: int = Query(default=25, ge=1, le=100),
+    current_user: User = Depends(require_platform_admin),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Metadata-only invocation log feed for diagnosing latency, errors, and token spikes."""
+    return await AIGatewayService.list_platform_usage_logs(
+        session, status=status, feature=feature, limit=limit
+    )
+
+
 # -----------------------------------------------------------------
 # Store Admin endpoints
 # -----------------------------------------------------------------
@@ -257,6 +290,81 @@ async def generate_store_analytics_brief(
     return result
 
 
+# -----------------------------------------------------------------
+# Public Storefront Shopping Assistant endpoints
+# -----------------------------------------------------------------
+async def _resolve_storefront_tenant_id(
+    store_slug: Optional[str],
+    session: AsyncSession,
+) -> uuid.UUID:
+    if store_slug:
+        return await _resolve_store_id(store_slug, session)
+    ctx = get_tenant_context()
+    if ctx and ctx.tenant_id:
+        return ctx.tenant_id
+    raise BadRequestError(
+        detail="Store context is required (via Host domain, X-Tenant-Slug, or storeSlug parameter)."
+    )
+
+
+@storefront_router.get("/status", response_model=StorefrontAIStatusRead)
+async def get_storefront_ai_status(
+    store_slug: Optional[str] = Query(None, alias="storeSlug"),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Public check so the storefront only displays the assistant widget when AI is active."""
+    tenant_id = await _resolve_storefront_tenant_id(store_slug, session)
+    status = await ShoppingAssistantService.get_public_status(session, tenant_id)
+    await session.commit()
+    return status
+
+
+@storefront_router.post("/chat", response_model=StorefrontChatResponse)
+async def storefront_ai_chat(
+    body: StorefrontChatRequest,
+    request: Request,
+    store_slug: Optional[str] = Query(None, alias="storeSlug"),
+    x_ai_session: Optional[str] = Header(None, alias="X-AI-Session"),
+    current_user: Optional[User] = Depends(get_optional_current_user),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Grounded, read-only tool-calling shopping assistant for storefront visitors."""
+    tenant_id = await _resolve_storefront_tenant_id(store_slug, session)
+    resp = await ShoppingAssistantService.chat(
+        session,
+        tenant_id=tenant_id,
+        body=body,
+        user_id=current_user.id if current_user else None,
+        session_token=x_ai_session,
+        request_id=request.headers.get("X-Request-Id"),
+    )
+    await session.commit()
+    return resp
+
+
+@storefront_router.get(
+    "/conversations/{conversationId}", response_model=ConversationHistoryRead
+)
+async def get_storefront_ai_conversation(
+    conversation_id: uuid.UUID = Path(..., alias="conversationId"),
+    store_slug: Optional[str] = Query(None, alias="storeSlug"),
+    x_ai_session: Optional[str] = Header(None, alias="X-AI-Session"),
+    current_user: Optional[User] = Depends(get_optional_current_user),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Load persisted multi-turn messages (requires matching user or X-AI-Session header)."""
+    tenant_id = await _resolve_storefront_tenant_id(store_slug, session)
+    history = await ShoppingAssistantService.get_history(
+        session,
+        tenant_id=tenant_id,
+        conversation_id=conversation_id,
+        user_id=current_user.id if current_user else None,
+        session_token=x_ai_session,
+    )
+    await session.commit()
+    return history
+
+
 @admin_router.post("/product-copy", response_model=ProductCopyResponse)
 async def generate_store_product_copy(
     body: ProductCopyRequest,
@@ -268,6 +376,40 @@ async def generate_store_product_copy(
     """Generate a human-in-the-loop product description & SEO draft (never auto-saves)."""
     tenant_id = await _resolve_store_id(store_slug, session)
     result = await AICopilotService.generate_product_copy(
+        session,
+        tenant_id=tenant_id,
+        body=body,
+        user_id=current_user.id,
+        request_id=request.headers.get("X-Request-Id"),
+    )
+    await session.commit()
+    return result
+
+
+@admin_router.get("/search/status", response_model=SearchIndexStatusRead)
+async def get_store_search_index_status(
+    store_slug: str = Path(..., alias="storeSlug"),
+    current_user: User = Depends(require_store_role(["store_admin", "store_staff"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Report active product embedding coverage, stale vectors, and pending outbox jobs."""
+    tenant_id = await _resolve_store_id(store_slug, session)
+    status = await AISearchService.get_index_status(session, tenant_id)
+    await session.commit()
+    return status
+
+
+@admin_router.post("/search/reindex", response_model=SearchReindexResponse)
+async def reindex_store_search(
+    body: SearchReindexRequest,
+    request: Request,
+    store_slug: str = Path(..., alias="storeSlug"),
+    current_user: User = Depends(require_store_role(["store_admin"])),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Embed changed/unindexed active products and complete pending ai.index_product jobs."""
+    tenant_id = await _resolve_store_id(store_slug, session)
+    result = await AISearchService.reindex_store_catalog(
         session,
         tenant_id=tenant_id,
         body=body,

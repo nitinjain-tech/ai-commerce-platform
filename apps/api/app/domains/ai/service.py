@@ -38,6 +38,7 @@ from app.domains.ai.models import AIPlatformConfig, AIUsageLog, TenantAIConfig
 from app.domains.ai.schemas import (
     AIFeatureUsageItem,
     AIPlatformConfigUpdate,
+    AIUsageLogItemRead,
     PlatformAIUsageOverview,
     PlatformTenantUsageItem,
     StoreAIUsageSummary,
@@ -1130,3 +1131,44 @@ class AIGatewayService:
             by_feature=_aggregate_features(rows),
             by_tenant=by_tenant,
         )
+
+    @staticmethod
+    async def list_platform_usage_logs(
+        session: AsyncSession,
+        *,
+        status: Optional[str] = None,
+        feature: Optional[str] = None,
+        limit: int = 25,
+    ) -> List[AIUsageLogItemRead]:
+        await set_tenant_rls_context(session, is_platform_admin=True)
+        stmt = select(AIUsageLog).order_by(AIUsageLog.created_at.desc()).limit(max(1, min(limit, 100)))
+        if status:
+            stmt = stmt.where(AIUsageLog.status == status.strip().lower())
+        if feature:
+            stmt = stmt.where(AIUsageLog.feature == feature.strip())
+
+        rows = list((await session.execute(stmt)).scalars().all())
+        tenants = {
+            t.id: t.slug for t in (await session.execute(select(Tenant.id, Tenant.slug))).all()
+        }
+        return [
+            AIUsageLogItemRead(
+                id=row.id,
+                tenant_id=row.tenant_id,
+                tenant_slug=tenants.get(row.tenant_id, "unknown"),
+                feature=row.feature,
+                operation=row.operation,
+                provider=row.provider,
+                model=row.model,
+                status=row.status,
+                error_code=row.error_code,
+                prompt_tokens=int(row.prompt_tokens or 0),
+                completion_tokens=int(row.completion_tokens or 0),
+                total_tokens=int(row.total_tokens or 0),
+                estimated_cost_usd=row.estimated_cost_usd or Decimal("0.000000"),
+                latency_ms=int(row.latency_ms or 0),
+                request_id=row.request_id,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ]

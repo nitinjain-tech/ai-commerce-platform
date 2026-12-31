@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
+import { AIService } from '../../core/services/ai.service';
+import { AnalyticsBriefFocus, AnalyticsBriefResponse } from '../../core/models/ai.models';
 import { ReorderAlertItem, StoreAnalyticsOverview } from '../../core/models/commerce.models';
 import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
@@ -80,6 +82,88 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
             </div>
           </div>
         }
+
+        <!-- Grounded AI Executive Brief -->
+        <div class="card insights-card ai-brief-card">
+          <div class="section-head">
+            <div>
+              <h3>🤖 AI Executive Brief</h3>
+              <p class="muted-sm">
+                Synthesizes verified KPIs from the last {{ a.periodDays }} days — never invents store figures.
+              </p>
+            </div>
+            <div class="ai-brief-controls">
+              <select class="form-control ai-focus-select" [(ngModel)]="aiBriefFocus">
+                <option value="balanced">Balanced Focus</option>
+                <option value="profitability">Profitability</option>
+                <option value="inventory">Inventory</option>
+                <option value="cashflow">Cashflow</option>
+              </select>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                (click)="generateAIBrief()"
+                [disabled]="aiBriefLoading()"
+              >
+                {{ aiBriefLoading() ? 'Generating...' : 'Generate AI Brief' }}
+              </button>
+            </div>
+          </div>
+
+          @if (aiBriefError()) {
+            <div class="alert-err">{{ aiBriefError() }}</div>
+          }
+
+          @if (aiBrief(); as ab) {
+            <div class="ai-brief-body">
+              <div class="ai-meta-strip">
+                <span class="ai-meta-pill">{{ ab.provider }} / {{ ab.model }}</span>
+                @if (ab.provider === 'mock') {
+                  <span class="ai-meta-pill demo">Demo Mode (mock)</span>
+                }
+                <span class="ai-meta-text">
+                  {{ ab.totalTokens | number }} tokens · \${{ ab.estimatedCostUsd }} · {{ ab.latencyMs }} ms
+                </span>
+              </div>
+
+              <p class="ai-summary">{{ ab.brief.executiveSummary }}</p>
+              <div class="ai-takeaway">
+                <strong>Headline takeaway:</strong> {{ ab.brief.headlineMetricTakeaway }}
+              </div>
+
+              @if (ab.brief.dataQualityNote) {
+                <div class="ai-dq-note">⚠️ {{ ab.brief.dataQualityNote }}</div>
+              }
+
+              @if (ab.brief.actions.length > 0) {
+                <div class="ai-actions-grid">
+                  @for (act of ab.brief.actions; track act.title) {
+                    <div class="ai-action-card" [attr.data-priority]="act.priority">
+                      <div class="ai-action-top">
+                        <span class="prio-badge">{{ act.priority }}</span>
+                        <span class="cat-badge">{{ act.category }}</span>
+                      </div>
+                      <div class="ai-action-title">{{ act.title }}</div>
+                      <p class="ai-action-desc">{{ act.suggestedAction }}</p>
+                      <span class="ai-evidence">Evidence: {{ act.metricEvidence }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (ab.brief.risks.length > 0) {
+                <div class="ai-risks">
+                  <strong>Watch-outs:</strong>
+                  <ul>
+                    @for (r of ab.brief.risks; track r) {
+                      <li>{{ r }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+            </div>
+          }
+        </div>
 
         <!-- Sales Channel Split: Online vs In-Store POS -->
         @if (a.channelBreakdown && a.channelBreakdown.length > 0) {
@@ -585,17 +669,60 @@ import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
       .table-header-row { padding: 1rem; }
       .data-table th, .data-table td { padding: 0.65rem 0.85rem; }
     }
+    .ai-brief-card { border-left: 4px solid #2563eb; }
+    .ai-brief-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .ai-focus-select { width: auto; min-width: 150px; padding: 0.35rem 0.6rem; font-size: 0.8125rem; }
+    .ai-brief-body { margin-top: 0.5rem; }
+    .ai-meta-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .ai-meta-pill {
+      background: #eff6ff; color: #1d4ed8; font-size: 0.7rem; font-weight: 700;
+      padding: 0.15rem 0.55rem; border-radius: 9999px;
+    }
+    .ai-meta-pill.demo { background: #e0f2fe; color: #075985; }
+    .ai-meta-text { font-size: 0.75rem; color: #64748b; }
+    .ai-summary { font-size: 0.92rem; color: #0f172a; line-height: 1.5; margin: 0 0 0.65rem; }
+    .ai-takeaway {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.5rem;
+      padding: 0.6rem 0.85rem; font-size: 0.85rem; margin-bottom: 0.75rem;
+    }
+    .ai-dq-note {
+      background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+      padding: 0.55rem 0.85rem; border-radius: 0.5rem; font-size: 0.82rem; margin-bottom: 0.75rem;
+    }
+    .ai-actions-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem;
+    }
+    .ai-action-card {
+      border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 0.8rem; background: #ffffff;
+    }
+    .ai-action-card[data-priority='high'] { border-left: 3px solid #dc2626; }
+    .ai-action-card[data-priority='medium'] { border-left: 3px solid #d97706; }
+    .ai-action-top { display: flex; gap: 0.35rem; margin-bottom: 0.35rem; }
+    .prio-badge, .cat-badge {
+      font-size: 0.65rem; font-weight: 700; text-transform: uppercase;
+      padding: 0.1rem 0.4rem; border-radius: 0.25rem; background: #f1f5f9; color: #334155;
+    }
+    .ai-action-title { font-weight: 700; font-size: 0.86rem; margin-bottom: 0.25rem; }
+    .ai-action-desc { font-size: 0.81rem; color: #334155; margin: 0 0 0.35rem; }
+    .ai-evidence { font-size: 0.72rem; color: #64748b; font-style: italic; }
+    .ai-risks { font-size: 0.82rem; color: #475569; }
+    .ai-risks ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
   `],
 })
 export class StoreAdminAnalyticsDashboardComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly commerceService = inject(CommerceAdminService);
+  private readonly aiService = inject(AIService);
 
   storeSlug = '';
   readonly periodDays = signal<number>(30);
   readonly skuTab = signal<'top' | 'slow'>('top');
   readonly analytics = signal<StoreAnalyticsOverview | null>(null);
   readonly isLoading = signal<boolean>(true);
+  readonly aiBrief = signal<AnalyticsBriefResponse | null>(null);
+  readonly aiBriefLoading = signal<boolean>(false);
+  readonly aiBriefError = signal<string | null>(null);
+  aiBriefFocus: AnalyticsBriefFocus = 'balanced';
   readonly restockItem = signal<ReorderAlertItem | null>(null);
   readonly restockSaving = signal(false);
   readonly restockError = signal<string | null>(null);
@@ -615,7 +742,30 @@ export class StoreAdminAnalyticsDashboardComponent implements OnInit {
 
   changePeriod(days: number): void {
     this.periodDays.set(days);
+    this.aiBrief.set(null);
+    this.aiBriefError.set(null);
     this.loadAnalytics();
+  }
+
+  generateAIBrief(): void {
+    if (!this.storeSlug) return;
+    const validPeriod = (
+      this.periodDays() === 7 || this.periodDays() === 90 ? this.periodDays() : 30
+    ) as 7 | 30 | 90;
+    this.aiBriefLoading.set(true);
+    this.aiBriefError.set(null);
+    this.aiService.generateAnalyticsBrief(this.storeSlug, validPeriod, this.aiBriefFocus).subscribe({
+      next: (res) => {
+        this.aiBrief.set(res);
+        this.aiBriefLoading.set(false);
+      },
+      error: (err) => {
+        this.aiBriefError.set(
+          err?.error?.detail || 'Could not generate AI brief. Check your AI plan and store toggle.'
+        );
+        this.aiBriefLoading.set(false);
+      },
+    });
   }
 
   loadAnalytics(): void {

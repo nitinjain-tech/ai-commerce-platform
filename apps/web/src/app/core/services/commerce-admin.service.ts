@@ -10,6 +10,7 @@ import {
   InventorySummary,
   OfflineSaleRequest,
   Order,
+  PlatformPlanUpdateRequest,
   PlatformSubscriptionOverview,
   StoreAnalyticsOverview,
   StoreCustomer,
@@ -150,6 +151,26 @@ export class CommerceAdminService {
 
   getPlatformSubscriptions(): Observable<PlatformSubscriptionOverview> {
     return this.http.get<PlatformSubscriptionOverview>('/api/v1/platform/subscriptions');
+  }
+
+  listPlatformPlans(): Observable<SubscriptionPlan[]> {
+    return this.http.get<SubscriptionPlan[]>('/api/v1/platform/subscriptions/plans');
+  }
+
+  updatePlatformPlanCurrency(currency: string): Observable<SubscriptionPlan[]> {
+    return this.http.patch<SubscriptionPlan[]>('/api/v1/platform/subscriptions/currency', {
+      currency,
+    });
+  }
+
+  updatePlatformPlan(
+    planCode: string,
+    payload: PlatformPlanUpdateRequest
+  ): Observable<SubscriptionPlan> {
+    return this.http.patch<SubscriptionPlan>(
+      `/api/v1/platform/subscriptions/plans/${planCode}`,
+      payload
+    );
   }
 
   platformUpdateSubscription(

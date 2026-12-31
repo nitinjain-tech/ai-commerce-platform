@@ -50,10 +50,10 @@ import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner
         <!-- Registration Form Panel -->
         <div class="auth-form-panel">
           <div class="store-context-tag">
-            {{ tenantContext.currentTenant()?.name || 'Velora Commerce' }}
+            {{ tenantContext.currentTenant()?.name || 'DhanDesk' }}
           </div>
           <h1 class="title">Create Account</h1>
-          <p class="subtitle">Join {{ tenantContext.currentTenant()?.name || 'Velora Commerce' }} in less than a minute</p>
+          <p class="subtitle">Join {{ tenantContext.currentTenant()?.name || 'DhanDesk' }} in less than a minute</p>
 
           @if (errorMessage) {
             <div class="alert alert-danger">{{ errorMessage }}</div>

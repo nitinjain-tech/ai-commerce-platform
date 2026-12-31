@@ -5,12 +5,19 @@ import { AuthService } from '../../core/services/auth.service';
 import { TenantContextService } from '../../core/services/tenant-context.service';
 import { CartService } from '../../core/services/cart.service';
 import { CartDrawerComponent } from '../cart/cart-drawer.component';
+import { ShoppingAssistantWidgetComponent } from '../ai-assistant/shopping-assistant-widget.component';
 import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-storefront-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, CommonModule, CartDrawerComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    CommonModule,
+    CartDrawerComponent,
+    ShoppingAssistantWidgetComponent,
+  ],
   template: `
     <div class="storefront-wrapper">
       <header class="navbar">
@@ -18,7 +25,7 @@ import { CommonModule } from '@angular/common';
           <div class="logo-wrapper">
             <a routerLink="/" [queryParams]="storeQueryParams()" class="logo" (click)="closeMobileMenu()">
               <span class="logo-badge">🛒</span>
-              <span class="logo-text">{{ tenantContext.currentTenant()?.name || 'Velora Commerce' }}</span>
+              <span class="logo-text">{{ tenantContext.currentTenant()?.name || 'DhanDesk' }}</span>
             </a>
           </div>
 
@@ -80,14 +87,15 @@ import { CommonModule } from '@angular/common';
       <footer class="footer">
         <div class="footer-container">
           @if (tenantContext.currentTenant(); as tenant) {
-            <p>&copy; 2026 {{ tenant.name }} · Powered by Velora Commerce</p>
+            <p>&copy; 2026 {{ tenant.name }} · Powered by DhanDesk</p>
           } @else {
-            <p>&copy; 2026 Velora Commerce · Smart Storefronts. Sharper Profits.</p>
+            <p>&copy; 2026 DhanDesk · Smart Storefronts. Sharper Profits.</p>
           }
         </div>
       </footer>
 
       <app-cart-drawer></app-cart-drawer>
+      <app-shopping-assistant-widget></app-shopping-assistant-widget>
     </div>
   `,
   styles: [`

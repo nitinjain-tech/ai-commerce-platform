@@ -11,4 +11,6 @@ export interface Tenant {
   is_active?: boolean;
   dropshippingEnabled?: boolean;
   dropshipping_enabled?: boolean;
+  aiEnabled?: boolean;
+  ai_enabled?: boolean;
 }

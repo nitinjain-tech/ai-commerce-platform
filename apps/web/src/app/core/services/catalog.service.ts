@@ -14,6 +14,7 @@ import {
   ProductVariant,
   ProductVariantCreateRequest,
 } from '../models/catalog.models';
+import { CatalogSearchResponse } from '../models/ai.models';
 
 @Injectable({
   providedIn: 'root',
@@ -54,6 +55,22 @@ export class CatalogService {
       if (filters.limit !== undefined) params = params.set('limit', filters.limit.toString());
     }
     return this.http.get<ProductListItem[]>(`${this.baseUrl}/catalog/products`, { params });
+  }
+
+  smartSearch(filters: {
+    q: string;
+    storeSlug?: string;
+    categorySlug?: string;
+    limit?: number;
+  }): Observable<CatalogSearchResponse<ProductListItem>> {
+    let params = new HttpParams().set('q', filters.q);
+    if (filters.storeSlug) params = params.set('storeSlug', filters.storeSlug);
+    if (filters.categorySlug) params = params.set('categorySlug', filters.categorySlug);
+    if (filters.limit !== undefined) params = params.set('limit', filters.limit.toString());
+    return this.http.get<CatalogSearchResponse<ProductListItem>>(
+      `${this.baseUrl}/catalog/search`,
+      { params }
+    );
   }
 
   getProductBySlug(slug: string, storeSlug?: string): Observable<ProductDetail> {

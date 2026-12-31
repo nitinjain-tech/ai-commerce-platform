@@ -17,7 +17,7 @@ import { CommonModule } from '@angular/common';
         <div class="sidebar-header">
           <div>
             <span class="badge badge-platform">Super Admin</span>
-            <h2 class="title">Platform Hub</h2>
+            <h2 class="title">DhanDesk Hub</h2>
           </div>
           <button type="button" class="sidebar-close-btn" (click)="closeSidebar()" aria-label="Close navigation menu">
             ✕
@@ -27,6 +27,9 @@ import { CommonModule } from '@angular/common';
         <nav class="sidebar-nav">
           <a routerLink="/platform" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item" (click)="closeSidebar()">
             🌐 All Partner Stores
+          </a>
+          <a routerLink="/platform/ai" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
+            🤖 AI Platform Controls
           </a>
         </nav>
 

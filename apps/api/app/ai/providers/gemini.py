@@ -1,3 +1,4 @@
+import json
 import time
 from typing import Any, Dict, List, Optional
 
@@ -124,6 +125,12 @@ class GeminiProvider:
         contents: List[Dict[str, Any]] = []
         for msg in request.messages:
             if msg.role == "tool":
+                try:
+                    parsed_result = json.loads(msg.content)
+                    if not isinstance(parsed_result, dict):
+                        parsed_result = {"result": parsed_result}
+                except (json.JSONDecodeError, TypeError):
+                    parsed_result = {"result": msg.content}
                 contents.append(
                     {
                         "role": "user",
@@ -131,12 +138,19 @@ class GeminiProvider:
                             {
                                 "functionResponse": {
                                     "name": msg.tool_name or "tool",
-                                    "response": {"result": msg.content},
+                                    "response": parsed_result,
                                 }
                             }
                         ],
                     }
                 )
+            elif msg.role == "assistant" and msg.tool_calls:
+                parts: List[Dict[str, Any]] = []
+                if msg.content:
+                    parts.append({"text": msg.content})
+                for tc in msg.tool_calls:
+                    parts.append({"functionCall": {"name": tc.name, "args": tc.arguments}})
+                contents.append({"role": "model", "parts": parts})
             else:
                 gemini_role = "model" if msg.role == "assistant" else "user"
                 contents.append({"role": gemini_role, "parts": [{"text": msg.content}]})

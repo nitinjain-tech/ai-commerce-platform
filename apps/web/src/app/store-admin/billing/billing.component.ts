@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
 import { SubscriptionPlan, TenantSubscription } from '../../core/models/commerce.models';
+import { StoreCurrencyPipe } from '../../shared/pipes/store-currency.pipe';
 
 @Component({
   selector: 'app-store-admin-billing',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, StoreCurrencyPipe],
   template: `
     <div class="page-header">
       <div>
@@ -59,7 +60,7 @@ import { SubscriptionPlan, TenantSubscription } from '../../core/models/commerce
         <div class="current-header">
           <div>
             <span class="badge-plan">{{ sub.plan.name }} Plan · {{ sub.status | uppercase }}</span>
-            <h2>\${{ sub.billingCycle === 'yearly' ? sub.plan.yearlyPrice : sub.plan.monthlyPrice }} / {{ sub.billingCycle === 'yearly' ? 'yr' : 'mo' }}</h2>
+            <h2>{{ (sub.billingCycle === 'yearly' ? sub.plan.yearlyPrice : sub.plan.monthlyPrice) | storeCurrency:(sub.plan.currency || 'INR') }} / {{ sub.billingCycle === 'yearly' ? 'yr' : 'mo' }}</h2>
             <p class="renew-text">Current period ends {{ sub.currentPeriodEnd | date:'mediumDate' }}</p>
           </div>
         </div>
@@ -112,7 +113,7 @@ import { SubscriptionPlan, TenantSubscription } from '../../core/models/commerce
             }
           </div>
           <div class="plan-price">
-            <strong>\${{ billingCycle() === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice }}</strong>
+            <strong>{{ (billingCycle() === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice) | storeCurrency:(plan.currency || 'INR') }}</strong>
             <span>/ {{ billingCycle() === 'yearly' ? 'year' : 'month' }}</span>
           </div>
           <p class="plan-desc">{{ plan.description }}</p>
@@ -138,7 +139,7 @@ import { SubscriptionPlan, TenantSubscription } from '../../core/models/commerce
                 ? 'Active Plan'
                 : subscription()?.requestStatus === 'pending' && subscription()?.requestedPlanCode === plan.code
                   ? 'Pending Super Admin Approval'
-                  : plan.monthlyPrice > 0
+                  : (plan.monthlyPrice > 0 || plan.yearlyPrice > 0)
                     ? 'Request Upgrade to ' + plan.name
                     : 'Switch to ' + plan.name
             }}
@@ -308,7 +309,7 @@ export class StoreAdminBillingComponent implements OnInit {
     this.feedbackMessage.set(null);
     this.errorMessage.set(null);
 
-    if (plan.monthlyPrice > 0) {
+    if (plan.monthlyPrice > 0 || plan.yearlyPrice > 0) {
       this.commerceService
         .requestStorePlanUpgrade(this.storeSlug, plan.code, this.billingCycle())
         .subscribe({

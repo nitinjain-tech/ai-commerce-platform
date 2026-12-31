@@ -12,12 +12,16 @@ from sqlalchemy.pool import StaticPool
 # Ensure app is discoverable on sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# Set test environment
+# Set test environment (never let local root .env trigger live paid LLM calls during pytest)
 os.environ["ENVIRONMENT"] = "testing"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-runs-only-min-32-chars"
+os.environ["AI_PROVIDER"] = "mock"
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["OPENAI_API_KEY"] = ""
 
 import app.db.session as db_session
 import app.tenants.middleware as tenant_middleware
+from app.core.config import get_settings
 from app.core.rate_limit import auth_failure_tracker, rate_limiter
 from app.core.security import hash_password
 from app.db.base import Base
@@ -25,6 +29,8 @@ from app.db.session import get_db_session
 from app.domains.auth.models import Membership, User
 from app.domains.tenants.models import Tenant
 from app.main import app
+
+get_settings.cache_clear()
 
 # In-memory SQLite for fast, self-contained unit and API tests
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"

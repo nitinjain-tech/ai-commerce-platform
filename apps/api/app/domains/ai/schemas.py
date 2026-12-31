@@ -283,3 +283,166 @@ class ProductCopyResponse(BaseModel):
     usage_log_id: uuid.UUID = Field(..., alias="usageLogId")
 
     model_config = ConfigDict(populate_by_name=True)
+
+
+# -----------------------------------------------------------------
+# Phase 3 — Hybrid Semantic Catalog Search & Index Management
+# -----------------------------------------------------------------
+class SearchIndexStatusRead(BaseModel):
+    total_active_products: int = Field(..., alias="totalActiveProducts")
+    indexed_products_count: int = Field(..., alias="indexedProductsCount")
+    stale_products_count: int = Field(..., alias="staleProductsCount")
+    pending_jobs_count: int = Field(..., alias="pendingJobsCount")
+    active_embedding_provider: str = Field(..., alias="activeEmbeddingProvider")
+    active_embedding_model: str = Field(..., alias="activeEmbeddingModel")
+    embedding_dimensions: int = Field(..., alias="embeddingDimensions")
+    is_entitled: bool = Field(..., alias="isEntitled")
+    block_reason: Optional[str] = Field(None, alias="blockReason")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class SearchReindexRequest(BaseModel):
+    force: bool = False
+    batch_size: int = Field(default=20, ge=1, le=100, alias="batchSize")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class SearchReindexResponse(BaseModel):
+    indexed_count: int = Field(..., alias="indexedCount")
+    skipped_count: int = Field(..., alias="skippedCount")
+    total_active_products: int = Field(..., alias="totalActiveProducts")
+    completed_jobs_count: int = Field(..., alias="completedJobsCount")
+    provider: str
+    model: str
+    dimensions: int
+    total_tokens: int = Field(..., alias="totalTokens")
+    estimated_cost_usd: Decimal = Field(..., alias="estimatedCostUsd")
+    latency_ms: int = Field(..., alias="latencyMs")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class CatalogSearchHit(BaseModel):
+    product: dict
+    rrf_score: float = Field(..., alias="rrfScore")
+    lexical_rank: Optional[int] = Field(None, alias="lexicalRank")
+    vector_rank: Optional[int] = Field(None, alias="vectorRank")
+    vector_score: Optional[float] = Field(None, alias="vectorScore")
+    match_source: Literal["hybrid", "lexical", "semantic"] = Field(..., alias="matchSource")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class CatalogSearchResponse(BaseModel):
+    query: str
+    mode: Literal["hybrid", "lexical"]
+    fallback_reason: Optional[str] = Field(None, alias="fallbackReason")
+    total: int
+    latency_ms: int = Field(..., alias="latencyMs")
+    cache_hit: bool = Field(False, alias="cacheHit")
+    hits: List[CatalogSearchHit]
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+# -----------------------------------------------------------------
+# Phase 4 — Grounded Storefront Shopping Assistant
+# -----------------------------------------------------------------
+class StorefrontAIStatusRead(BaseModel):
+    """Public storefront AI widget availability (omits internal config, costs, quotas)."""
+
+    available: bool
+    store_name: str = Field(..., alias="storeName")
+    store_slug: str = Field(..., alias="storeSlug")
+    greeting: str
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class AssistantProductCard(BaseModel):
+    slug: str
+    name: str
+    category_name: Optional[str] = Field(None, alias="categoryName")
+    base_price: Decimal = Field(..., alias="basePrice")
+    currency: str
+    stock_status: Literal["in_stock", "low_stock", "out_of_stock", "available"] = Field(
+        ..., alias="stockStatus"
+    )
+    thumbnail_url: Optional[str] = Field(None, alias="thumbnailUrl")
+    description_snippet: str = Field("", alias="descriptionSnippet")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class StorefrontChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=600)
+    conversation_id: Optional[uuid.UUID] = Field(None, alias="conversationId")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class StorefrontChatResponse(BaseModel):
+    conversation_id: uuid.UUID = Field(..., alias="conversationId")
+    session_token: Optional[str] = Field(None, alias="sessionToken")
+    reply: str
+    recommended_products: List[AssistantProductCard] = Field(
+        default_factory=list, alias="recommendedProducts"
+    )
+    tools_used: List[str] = Field(default_factory=list, alias="toolsUsed")
+    provider: str
+    model: str
+    total_tokens: int = Field(..., alias="totalTokens")
+    latency_ms: int = Field(..., alias="latencyMs")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ConversationMessageRead(BaseModel):
+    id: uuid.UUID
+    role: Literal["user", "assistant"]
+    content: str
+    recommended_products: List[AssistantProductCard] = Field(
+        default_factory=list, alias="recommendedProducts"
+    )
+    tools_used: List[str] = Field(default_factory=list, alias="toolsUsed")
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    created_at: datetime = Field(..., alias="createdAt")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ConversationHistoryRead(BaseModel):
+    conversation_id: uuid.UUID = Field(..., alias="conversationId")
+    title: Optional[str] = None
+    messages: List[ConversationMessageRead]
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+# -----------------------------------------------------------------
+# Phase 5 — Observability (Metadata-Only AI Invocation Log Feed)
+# -----------------------------------------------------------------
+class AIUsageLogItemRead(BaseModel):
+    """Metadata-only usage log row for Platform Super Admin diagnostics (no prompts/PII)."""
+
+    id: uuid.UUID
+    tenant_id: uuid.UUID = Field(..., alias="tenantId")
+    tenant_slug: str = Field(..., alias="tenantSlug")
+    feature: str
+    operation: str
+    provider: str
+    model: str
+    status: str
+    error_code: Optional[str] = Field(None, alias="errorCode")
+    prompt_tokens: int = Field(..., alias="promptTokens")
+    completion_tokens: int = Field(..., alias="completionTokens")
+    total_tokens: int = Field(..., alias="totalTokens")
+    estimated_cost_usd: Decimal = Field(..., alias="estimatedCostUsd")
+    latency_ms: int = Field(..., alias="latencyMs")
+    request_id: Optional[str] = Field(None, alias="requestId")
+    created_at: datetime = Field(..., alias="createdAt")
+
+    model_config = ConfigDict(populate_by_name=True)

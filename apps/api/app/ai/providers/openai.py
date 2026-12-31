@@ -88,8 +88,26 @@ class OpenAIProvider:
                 messages.append(
                     {
                         "role": "tool",
-                        "tool_call_id": msg.tool_name or "tool",
+                        "tool_call_id": msg.tool_call_id or msg.tool_name or "tool",
                         "content": msg.content,
+                    }
+                )
+            elif msg.role == "assistant" and msg.tool_calls:
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": msg.content or None,
+                        "tool_calls": [
+                            {
+                                "id": tc.id or f"call_{idx}_{tc.name}",
+                                "type": "function",
+                                "function": {
+                                    "name": tc.name,
+                                    "arguments": json.dumps(tc.arguments),
+                                },
+                            }
+                            for idx, tc in enumerate(msg.tool_calls)
+                        ],
                     }
                 )
             else:
@@ -163,7 +181,11 @@ class OpenAIProvider:
             except (json.JSONDecodeError, TypeError):
                 parsed_args = {}
             tool_calls.append(
-                AIToolCall(name=str(fn.get("name", "")), arguments=parsed_args)
+                AIToolCall(
+                    id=str(tc.get("id")) if tc.get("id") else None,
+                    name=str(fn.get("name", "")),
+                    arguments=parsed_args,
+                )
             )
 
         usage_meta = data.get("usage") or {}

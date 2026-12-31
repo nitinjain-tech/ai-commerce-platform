@@ -1,6 +1,13 @@
 """Import every ORM model so SQLAlchemy Base.metadata resolves all foreign keys."""
 
-from app.domains.ai.models import AIPlatformConfig, AIUsageLog, TenantAIConfig  # noqa: F401
+from app.domains.ai.models import (  # noqa: F401
+    AIConversation,
+    AIMessageRecord,
+    AIPlatformConfig,
+    AIUsageLog,
+    ProductEmbedding,
+    TenantAIConfig,
+)
 from app.domains.auth.models import AuditLog, Membership, RefreshToken, User  # noqa: F401
 from app.domains.cart.models import Cart, CartItem  # noqa: F401
 from app.domains.catalog.models import (  # noqa: F401

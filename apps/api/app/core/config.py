@@ -140,6 +140,20 @@ class Settings(BaseSettings):
                 "FATAL: Wildcard CORS origin '*' is forbidden in production."
             )
 
+        provider = (self.AI_PROVIDER or "mock").strip().lower()
+        if provider not in ("mock", "gemini", "openai"):
+            raise RuntimeError(
+                f"FATAL: Unsupported AI_PROVIDER '{provider}'. Supported: mock, gemini, openai."
+            )
+        if provider == "gemini" and not (self.GEMINI_API_KEY or "").strip():
+            raise RuntimeError(
+                "FATAL: GEMINI_API_KEY must be set in production when AI_PROVIDER=gemini."
+            )
+        if provider == "openai" and not (self.OPENAI_API_KEY or "").strip():
+            raise RuntimeError(
+                "FATAL: OPENAI_API_KEY must be set in production when AI_PROVIDER=openai."
+            )
+
 
 @lru_cache()
 def get_settings() -> Settings:

@@ -40,7 +40,7 @@ import { environment } from '../../../environments/environment';
                 </p>
               } @else {
                 <span class="tagline-pill">✨ Smart Storefronts · Sharper Profits</span>
-                <h1 class="store-title">Velora Commerce</h1>
+                <h1 class="store-title">DhanDesk</h1>
                 <p class="store-tagline">
                   Launch your online storefront in minutes, understand real profit margins, and deliver shopping experiences customers love.
                 </p>
@@ -63,7 +63,7 @@ import { environment } from '../../../environments/environment';
                   <span>Admin: <code>storeadmin&#64;apex.local</code> / <code>StoreAdmin123!</code></span>
                 </div>
               } @else {
-                <span class="callout-title">Welcome to {{ tenantContext.currentTenant()?.name || 'Velora Commerce' }}</span>
+                <span class="callout-title">Welcome to {{ tenantContext.currentTenant()?.name || 'DhanDesk' }}</span>
                 <p class="callout-sub">
                   Sign in to track orders or register in seconds for faster checkout.
                 </p>
@@ -212,7 +212,7 @@ import { environment } from '../../../environments/environment';
           <span class="search-icon">🔍</span>
           <input
             type="text"
-            placeholder="Search products..."
+            placeholder="Search products or describe what you need..."
             [(ngModel)]="searchQuery"
             (input)="onSearchInput()"
             class="search-input"
@@ -222,6 +222,19 @@ import { environment } from '../../../environments/environment';
           }
         </div>
       </section>
+      @if (searchQuery.trim() && lastSearchMode()) {
+        <div class="search-mode-bar">
+          <span
+            class="search-mode-pill"
+            [class.hybrid]="lastSearchMode() === 'hybrid'"
+          >
+            {{ lastSearchMode() === 'hybrid' ? '✨ Smart Hybrid Search' : 'Keyword Search' }}
+          </span>
+          <span class="search-mode-meta">
+            {{ products().length }} result(s) for "{{ searchQuery.trim() }}"
+          </span>
+        </div>
+      }
 
       <!-- Products Grid -->
       <section class="catalog-section">
@@ -709,6 +722,9 @@ import { environment } from '../../../environments/environment';
     .feature-icon { font-size: 1.75rem; margin-bottom: 0.65rem; }
     .feature-card h3 { font-size: 1rem; font-weight: 700; color: #0f172a; margin-bottom: 0.35rem; }
     .feature-card p { font-size: 0.85rem; color: #64748b; line-height: 1.5; margin: 0; }
+    .search-mode-bar { display:flex; align-items:center; gap:.6rem; margin:-.75rem 0 1.25rem; font-size:.8rem; color:#64748b; }
+    .search-mode-pill { padding:.18rem .6rem; border-radius:9999px; font-size:.72rem; font-weight:700; background:#f1f5f9; color:#475569; }
+    .search-mode-pill.hybrid { background:#eff6ff; color:#1d4ed8; }
   `]
 })
 export class StorefrontHomeComponent {
@@ -754,6 +770,7 @@ export class StorefrontHomeComponent {
     );
   });
 
+  readonly lastSearchMode = signal<'hybrid' | 'lexical' | null>(null);
   searchQuery = '';
   private searchTimeout: any;
   private lastLoadedSlug = '';
@@ -826,11 +843,34 @@ export class StorefrontHomeComponent {
     const categorySlug = this.selectedCategorySlug() || undefined;
     const search = this.searchQuery.trim() || undefined;
 
+    if (search) {
+      this.catalogService
+        .smartSearch({
+          q: search,
+          storeSlug: target,
+          categorySlug,
+          limit: 24,
+        })
+        .subscribe({
+          next: (res) => {
+            this.lastSearchMode.set(res.mode);
+            this.products.set(res.hits.map((h) => h.product));
+            this.isLoading.set(false);
+          },
+          error: (err) => {
+            console.error('Smart search failed', err);
+            this.lastSearchMode.set(null);
+            this.isLoading.set(false);
+          },
+        });
+      return;
+    }
+
+    this.lastSearchMode.set(null);
     this.catalogService
       .getProducts({
         storeSlug: target,
         categorySlug,
-        search,
       })
       .subscribe({
         next: (items) => {
@@ -858,12 +898,14 @@ export class StorefrontHomeComponent {
 
   clearSearch(): void {
     this.searchQuery = '';
+    this.lastSearchMode.set(null);
     this.fetchProducts();
   }
 
   resetFilters(): void {
     this.searchQuery = '';
     this.selectedCategorySlug.set(null);
+    this.lastSearchMode.set(null);
     this.fetchProducts();
   }
 }

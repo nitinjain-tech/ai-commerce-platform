@@ -363,6 +363,16 @@ class CatalogService:
             session.add(image)
 
         await session.flush()
+        # Transactional outbox: enqueue async embedding index job without blocking catalog write
+        from app.domains.jobs.service import JobService
+
+        await JobService.enqueue_job(
+            session,
+            task_name="ai.index_product",
+            payload={"product_id": str(product.id)},
+            tenant_id=tenant_id,
+            queue="ai_search",
+        )
         # Refresh product to eagerly load relations
         return await CatalogService.get_product_by_id(session, tenant_id, product.id)
 
@@ -562,6 +572,15 @@ class CatalogService:
                 )
 
         await session.flush()
+        from app.domains.jobs.service import JobService
+
+        await JobService.enqueue_job(
+            session,
+            task_name="ai.index_product",
+            payload={"product_id": str(product.id)},
+            tenant_id=tenant_id,
+            queue="ai_search",
+        )
         return await CatalogService.get_product_by_id(session, tenant_id, product.id)
 
     @staticmethod
@@ -570,9 +589,20 @@ class CatalogService:
         tenant_id: uuid.UUID,
         product_id: uuid.UUID,
     ) -> None:
+        from sqlalchemy import delete
+
+        from app.domains.ai.models import ProductEmbedding
+
         product = await CatalogService.get_product_by_id(session, tenant_id, product_id)
         if not product:
             raise NotFoundError(detail="Product not found.")
+        # Explicitly delete embeddings so SQLite (FK pragma off) and PostgreSQL stay in sync
+        await session.execute(
+            delete(ProductEmbedding).where(
+                ProductEmbedding.tenant_id == tenant_id,
+                ProductEmbedding.product_id == product_id,
+            )
+        )
         await session.delete(product)
         await session.flush()
 

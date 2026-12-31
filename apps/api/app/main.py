@@ -53,6 +53,7 @@ app.add_middleware(
         "X-Tenant-Domain",
         "X-Cart-Session",
         "X-Order-Token",
+        "X-AI-Session",
         "X-Requested-With",
         "X-Request-Id",
     ],

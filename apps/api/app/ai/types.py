@@ -4,21 +4,24 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class AIToolCall(BaseModel):
+    id: Optional[str] = None
+    name: str
+    arguments: Dict[str, Any] = Field(default_factory=dict)
+
+
 class AIMessage(BaseModel):
     role: Literal["user", "assistant", "tool"]
     content: str
     tool_name: Optional[str] = None
+    tool_call_id: Optional[str] = None
+    tool_calls: List[AIToolCall] = Field(default_factory=list)
 
 
 class AIToolDefinition(BaseModel):
     name: str
     description: str
     parameters: Dict[str, Any] = Field(default_factory=dict)
-
-
-class AIToolCall(BaseModel):
-    name: str
-    arguments: Dict[str, Any] = Field(default_factory=dict)
 
 
 class AIUsage(BaseModel):

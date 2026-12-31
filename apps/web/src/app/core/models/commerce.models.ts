@@ -150,6 +150,7 @@ export interface SubscriptionPlan {
   code: string;
   name: string;
   description?: string | null;
+  currency: string;
   monthlyPrice: number;
   yearlyPrice: number;
   maxProducts: number;
@@ -157,7 +158,17 @@ export interface SubscriptionPlan {
   maxStaffUsers: number;
   allowCsvExport: boolean;
   allowBulkImport: boolean;
+  allowAi?: boolean;
+  aiMonthlyTokenQuota?: number;
   isActive: boolean;
+}
+
+export interface PlatformPlanUpdateRequest {
+  currency?: string;
+  monthlyPrice?: number;
+  yearlyPrice?: number;
+  allowAi?: boolean;
+  aiMonthlyTokenQuota?: number;
 }
 
 export interface StoreUsage {
@@ -188,7 +199,9 @@ export interface PlatformTenantSubscriptionSummary {
   tenantSlug: string;
   planCode: string;
   planName: string;
+  currency: string;
   monthlyPrice: number;
+  yearlyPrice?: number;
   status: string;
   billingCycle: string;
   currentPeriodEnd: string;
@@ -198,6 +211,7 @@ export interface PlatformTenantSubscriptionSummary {
 }
 
 export interface PlatformSubscriptionOverview {
+  currency: string;
   mrr: number;
   activeCount: number;
   paidCount: number;

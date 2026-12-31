@@ -1,4 +1,4 @@
-# AI Commerce Platform — Full-Stack Project Context
+# DhanDesk — Full-Stack Project Context
 
 > Scope of this document: the **full-stack commerce application only** (Angular + FastAPI + PostgreSQL). AI/ML capabilities are intentionally out of scope for now and will be layered on after the core platform is stable.
 

@@ -1,7 +1,7 @@
 import uuid
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Path, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Path, Query, Request, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,8 @@ from app.core.validation import (
 )
 from app.db.rls import set_tenant_rls_context
 from app.db.session import get_db_session
+from app.domains.ai.schemas import CatalogSearchResponse
+from app.domains.ai.search import AISearchService
 from app.domains.auth.models import User
 from app.domains.catalog.models import MediaAsset
 from app.domains.catalog.schemas import (
@@ -101,6 +103,32 @@ async def list_storefront_products(
         skip=skip,
         limit=limit,
     )
+
+
+@router.get("/search", response_model=CatalogSearchResponse)
+async def smart_search_storefront_products(
+    request: Request,
+    q: str = Query("", max_length=200),
+    store_slug: Optional[str] = Query(None, alias="storeSlug"),
+    category_slug: Optional[str] = Query(None, alias="categorySlug"),
+    limit: int = Query(20, ge=1, le=50),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """
+    Hybrid semantic + lexical catalog search using Reciprocal Rank Fusion (RRF).
+    Always degrades gracefully to lexical search when AI is disabled or unavailable.
+    """
+    tenant_id = await get_target_tenant_id(store_slug, session)
+    result = await AISearchService.hybrid_search(
+        session,
+        tenant_id=tenant_id,
+        query=q,
+        category_slug=category_slug,
+        limit=limit,
+        request_id=request.headers.get("X-Request-Id"),
+    )
+    await session.commit()
+    return result
 
 
 @router.get("/products/{slug}", response_model=ProductDetail)

@@ -14,6 +14,13 @@ export const PLATFORM_ADMIN_ROUTES: Routes = [
         path: '',
         component: PlatformAdminDashboardComponent,
       },
+      {
+        path: 'ai',
+        loadComponent: () =>
+          import('./ai-settings/ai-settings.component').then(
+            (m) => m.PlatformAdminAISettingsComponent
+          ),
+      },
     ],
   },
 ];

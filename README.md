@@ -1,4 +1,4 @@
-# AI Commerce Platform
+# DhanDesk (AI Commerce Platform)
 
 A production-oriented, multi-tenant commerce SaaS built as a modular monolith with Angular 18, FastAPI, and PostgreSQL with Row-Level Security (RLS).
 

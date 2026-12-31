@@ -25,6 +25,8 @@ RATE_POLICIES = (
     ("POST", "/api/v1/auth/refresh", 30, 60, "auth_refresh"),
     ("POST", "/api/v1/storefront/checkout", 12, 60, "storefront_checkout"),
     ("GET", "/api/v1/storefront/orders/", 20, 60, "storefront_order_lookup"),
+    ("GET", "/api/v1/catalog/search", 60, 60, "catalog_semantic_search"),
+    ("POST", "/api/v1/storefront/ai/chat", 15, 60, "storefront_ai_chat"),
     ("POST", "/api/v1/admin/", 40, 60, "admin_mutations"),
 )
 

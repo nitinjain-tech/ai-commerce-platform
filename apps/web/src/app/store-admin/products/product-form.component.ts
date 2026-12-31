@@ -18,6 +18,8 @@ import {
 } from "@angular/forms";
 import { CatalogService } from "../../core/services/catalog.service";
 import { CommerceAdminService } from "../../core/services/commerce-admin.service";
+import { AIService } from "../../core/services/ai.service";
+import { ProductCopyResponse, ProductCopyTone } from "../../core/models/ai.models";
 import { TenantContextService } from "../../core/services/tenant-context.service";
 import {
   Category,
@@ -134,6 +136,90 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
                 formControlName="description"
                 placeholder="Provide a detailed description of the product features, materials, and benefits..."
               ></textarea>
+            </div>
+
+            <!-- Human-in-the-loop AI Copy & SEO Draft Assistant -->
+            <div class="ai-copy-box">
+              <div class="ai-copy-head">
+                <div>
+                  <strong>🤖 Draft Description &amp; SEO with AI</strong>
+                  <span class="ai-copy-sub">Drafts only — review before applying. Never auto-saves.</span>
+                </div>
+                <div class="ai-copy-controls">
+                  <select class="form-control ai-tone-select" [(ngModel)]="aiTone" [ngModelOptions]="{ standalone: true }">
+                    <option value="professional">Professional</option>
+                    <option value="persuasive">Persuasive</option>
+                    <option value="playful">Playful</option>
+                    <option value="luxury">Luxury</option>
+                    <option value="concise">Concise</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    (click)="generateAIDraft()"
+                    [disabled]="aiDraftLoading() || !(form.get('name')?.value || '').trim()"
+                  >
+                    {{ aiDraftLoading() ? "Drafting..." : "✨ Draft with AI" }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="ai-copy-inputs">
+                <input
+                  type="text"
+                  class="form-control"
+                  [(ngModel)]="aiKeyFeatures"
+                  [ngModelOptions]="{ standalone: true }"
+                  placeholder="Optional key features (e.g. breathable mesh, 6-hour battery)"
+                />
+                <input
+                  type="text"
+                  class="form-control"
+                  [(ngModel)]="aiAudience"
+                  [ngModelOptions]="{ standalone: true }"
+                  placeholder="Optional audience (e.g. daily runners)"
+                />
+              </div>
+
+              @if (aiDraftError()) {
+                <div class="field-error" style="margin-top: 0.5rem;">{{ aiDraftError() }}</div>
+              }
+
+              @if (aiDraft(); as d) {
+                <div class="ai-draft-preview">
+                  <div class="ai-draft-meta">
+                    <span class="ai-draft-pill">{{ d.provider }} / {{ d.model }}</span>
+                    @if (d.provider === "mock") {
+                      <span class="ai-draft-pill demo">Demo Mode</span>
+                    }
+                    <span>{{ d.totalTokens }} tokens · \${{ d.estimatedCostUsd }}</span>
+                  </div>
+                  <p class="ai-draft-headline"><strong>{{ d.draft.headline }}</strong></p>
+                  <p class="ai-draft-desc">{{ d.draft.description }}</p>
+                  @if (d.draft.bulletHighlights.length > 0) {
+                    <ul class="ai-draft-bullets">
+                      @for (b of d.draft.bulletHighlights; track b) {
+                        <li>{{ b }}</li>
+                      }
+                    </ul>
+                  }
+                  <div class="ai-seo-preview">
+                    <div><strong>SEO Title:</strong> {{ d.draft.seoTitle }}</div>
+                    <div><strong>SEO Meta:</strong> {{ d.draft.seoMetaDescription }}</div>
+                    @if (d.draft.suggestedTags.length > 0) {
+                      <div><strong>Tags:</strong> {{ d.draft.suggestedTags.join(", ") }}</div>
+                    }
+                  </div>
+                  <div class="ai-draft-actions">
+                    <button type="button" class="btn btn-primary btn-sm" (click)="applyAIDraft()">
+                      Apply Description to Form
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="aiDraft.set(null)">
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              }
             </div>
           </div>
 
@@ -870,6 +956,84 @@ import { MediaUrlPipe } from "../../shared/pipes/media-url.pipe";
         width: 16px;
         height: 16px;
       }
+      .ai-copy-box {
+        margin-top: 1rem;
+        padding: 0.9rem 1rem;
+        border: 1px solid #bfdbfe;
+        background: #f8fbff;
+        border-radius: 0.5rem;
+      }
+      .ai-copy-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        margin-bottom: 0.65rem;
+      }
+      .ai-copy-sub {
+        display: block;
+        font-size: 0.75rem;
+        color: #64748b;
+      }
+      .ai-copy-controls {
+        display: flex;
+        gap: 0.45rem;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .ai-tone-select {
+        width: auto;
+        min-width: 130px;
+        padding: 0.35rem 0.5rem;
+        font-size: 0.8rem;
+      }
+      .ai-copy-inputs {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 0.5rem;
+      }
+      .ai-draft-preview {
+        margin-top: 0.85rem;
+        background: #ffffff;
+        border: 1px solid #dbeafe;
+        border-radius: 0.45rem;
+        padding: 0.85rem;
+        font-size: 0.84rem;
+      }
+      .ai-draft-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        font-size: 0.72rem;
+        color: #64748b;
+        margin-bottom: 0.5rem;
+      }
+      .ai-draft-pill {
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-weight: 700;
+        padding: 0.1rem 0.45rem;
+        border-radius: 9999px;
+      }
+      .ai-draft-pill.demo {
+        background: #e0f2fe;
+        color: #075985;
+      }
+      .ai-draft-headline { margin: 0 0 0.25rem; }
+      .ai-draft-desc { margin: 0 0 0.5rem; color: #334155; }
+      .ai-draft-bullets { margin: 0 0 0.5rem; padding-left: 1.2rem; color: #334155; }
+      .ai-seo-preview {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.35rem;
+        padding: 0.5rem 0.65rem;
+        font-size: 0.78rem;
+        color: #475569;
+        margin-bottom: 0.65rem;
+      }
+      .ai-draft-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     `,
   ],
 })
@@ -879,6 +1043,7 @@ export class StoreAdminProductFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly catalogService = inject(CatalogService);
   private readonly commerceService = inject(CommerceAdminService);
+  private readonly aiService = inject(AIService);
   readonly tenantContext = inject(TenantContextService);
 
   storeSlug = "";
@@ -892,6 +1057,12 @@ export class StoreAdminProductFormComponent implements OnInit {
   readonly isUploadingMedia = signal<boolean>(false);
   readonly uploadError = signal<string | null>(null);
   readonly brokenImageUrls = signal<Record<string, boolean>>({});
+  readonly aiDraft = signal<ProductCopyResponse | null>(null);
+  readonly aiDraftLoading = signal<boolean>(false);
+  readonly aiDraftError = signal<string | null>(null);
+  aiTone: ProductCopyTone = "professional";
+  aiKeyFeatures = "";
+  aiAudience = "";
 
   readonly isDropshippingEnabled = computed(() => {
     const t = this.tenantContext.currentTenant();
@@ -1057,6 +1228,57 @@ export class StoreAdminProductFormComponent implements OnInit {
 
   generateDefaultSku(): string {
     return "SKU-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+  }
+
+  generateAIDraft(): void {
+    const productName = (this.form.get("name")?.value || "").trim();
+    if (!productName) return;
+
+    const categoryId = this.form.get("categoryId")?.value;
+    const categoryName =
+      this.categories().find((c) => c.id === categoryId)?.name || undefined;
+    const rawPrice = Number(this.form.get("basePrice")?.value);
+
+    this.aiDraftLoading.set(true);
+    this.aiDraftError.set(null);
+
+    this.aiService
+      .generateProductCopy(this.storeSlug, {
+        name: productName,
+        categoryName,
+        basePrice: Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : undefined,
+        currency: this.form.get("currency")?.value || this.tenantContext.currencyCode(),
+        existingDescription: this.form.get("description")?.value || undefined,
+        keyFeatures: this.aiKeyFeatures.trim() || undefined,
+        targetAudience: this.aiAudience.trim() || undefined,
+        tone: this.aiTone,
+      })
+      .subscribe({
+        next: (res) => {
+          this.aiDraft.set(res);
+          this.aiDraftLoading.set(false);
+        },
+        error: (err) => {
+          this.aiDraftError.set(
+            err?.error?.detail || "Could not generate AI draft. Check your AI plan and store toggle."
+          );
+          this.aiDraftLoading.set(false);
+        },
+      });
+  }
+
+  applyAIDraft(): void {
+    const d = this.aiDraft();
+    if (!d) return;
+    const bullets =
+      d.draft.bulletHighlights.length > 0
+        ? "\n\nHighlights:\n" + d.draft.bulletHighlights.map((b) => `- ${b}`).join("\n")
+        : "";
+    this.form.patchValue({
+      description: `${d.draft.description}${bullets}`,
+    });
+    this.form.get("description")?.markAsDirty();
+    this.aiDraft.set(null);
   }
 
   addVariantRow(

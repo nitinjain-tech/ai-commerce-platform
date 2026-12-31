@@ -50,7 +50,7 @@ import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner
         <!-- Sign In Form Panel -->
         <div class="auth-form-panel">
           <div class="store-context-tag">
-            {{ tenantContext.currentTenant()?.name || 'Velora Commerce' }}
+            {{ tenantContext.currentTenant()?.name || 'DhanDesk' }}
           </div>
           <h1 class="title">Sign In</h1>
           <p class="subtitle">Access your orders, saved stores, and workspace</p>

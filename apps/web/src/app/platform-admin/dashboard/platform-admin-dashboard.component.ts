@@ -5,18 +5,35 @@ import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } 
 import { RouterLink } from '@angular/router';
 import { Tenant } from '../../core/models/tenant.models';
 import { CommerceAdminService } from '../../core/services/commerce-admin.service';
-import { PlatformSubscriptionOverview, PlatformTenantSubscriptionSummary } from '../../core/models/commerce.models';
+import {
+  PlatformSubscriptionOverview,
+  PlatformTenantSubscriptionSummary,
+  SubscriptionPlan,
+} from '../../core/models/commerce.models';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
-import { SUPPORTED_CURRENCIES } from '../../shared/pipes/store-currency.pipe';
+import {
+  SUPPORTED_CURRENCIES,
+  StoreCurrencyPipe,
+  resolveCurrencySymbol,
+} from '../../shared/pipes/store-currency.pipe';
 
 type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
 
 @Component({
   selector: 'app-platform-admin-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, PageHeaderComponent, LoadingSpinnerComponent, EmptyStateComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    ReactiveFormsModule,
+    RouterLink,
+    PageHeaderComponent,
+    LoadingSpinnerComponent,
+    EmptyStateComponent,
+    StoreCurrencyPipe,
+  ],
   template: `
     <app-page-header
       title="Partner Stores & Plans"
@@ -39,7 +56,7 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
       <div class="saas-kpi-grid">
         <div class="card saas-kpi">
           <span class="kpi-lbl">Monthly Recurring Revenue (MRR)</span>
-          <strong class="kpi-val">\${{ ov.mrr | number:'1.2-2' }}</strong>
+          <strong class="kpi-val">{{ ov.mrr | storeCurrency:(ov.currency || 'INR') }}</strong>
         </div>
         <div class="card saas-kpi">
           <span class="kpi-lbl">Active Subscriptions</span>
@@ -49,6 +66,104 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
           <span class="kpi-lbl">Paid Stores</span>
           <strong class="kpi-val">{{ ov.paidCount }}</strong>
         </div>
+      </div>
+      <div class="card pricing-config-card">
+        <div class="pricing-config-header">
+          <div>
+            <h3>Plan Currency &amp; Pricing</h3>
+            <p class="pricing-sub">Super Admin only — updates apply immediately to Store Billing and public plan listings.</p>
+          </div>
+          <div class="currency-bar">
+            <label class="currency-lbl" for="platformPlanCurrency">Currency</label>
+            <select
+              id="platformPlanCurrency"
+              class="plan-select currency-select"
+              [ngModel]="selectedPlanCurrency()"
+              (ngModelChange)="selectedPlanCurrency.set($event)"
+            >
+              @for (c of currencyOptions; track c.code) {
+                <option [value]="c.code">{{ c.label }}</option>
+              }
+            </select>
+            <button
+              type="button"
+              class="btn btn-primary btn-xs"
+              [disabled]="isSavingCurrency()"
+              (click)="applyPlanCurrency()"
+            >
+              {{ isSavingCurrency() ? 'Applying...' : 'Apply Currency' }}
+            </button>
+          </div>
+        </div>
+
+        @if (pricingError()) {
+          <div class="alert alert-error pricing-alert">{{ pricingError() }}</div>
+        }
+
+        @if (plans().length > 0) {
+          <div class="pricing-table-wrap">
+            <table class="pricing-table">
+              <thead>
+                <tr>
+                  <th>Plan</th>
+                  <th>Limits</th>
+                  <th>Monthly Price</th>
+                  <th>Yearly Price</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of plans(); track p.code) {
+                  <tr>
+                    <td>
+                      <div class="font-semibold">{{ p.name }}</div>
+                      <code class="slug-badge">{{ p.code }}</code>
+                    </td>
+                    <td class="text-muted limits-cell">
+                      {{ p.maxProducts | number }} products · {{ p.maxSkus | number }} SKUs · {{ p.maxStaffUsers }} staff
+                    </td>
+                    <td>
+                      <div class="price-input-wrap">
+                        <span class="price-prefix">{{ currencySymbol(p.currency) }}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          class="form-control price-input"
+                          [(ngModel)]="planDrafts[p.code].monthlyPrice"
+                          [attr.aria-label]="p.name + ' monthly price'"
+                        />
+                      </div>
+                    </td>
+                    <td>
+                      <div class="price-input-wrap">
+                        <span class="price-prefix">{{ currencySymbol(p.currency) }}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          class="form-control price-input"
+                          [(ngModel)]="planDrafts[p.code].yearlyPrice"
+                          [attr.aria-label]="p.name + ' yearly price'"
+                        />
+                      </div>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-xs"
+                        [disabled]="savingPlanCode() === p.code"
+                        (click)="savePlanPricing(p)"
+                      >
+                        {{ savingPlanCode() === p.code ? 'Saving...' : 'Save Price' }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       </div>
     }
 
@@ -88,9 +203,12 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
                         (ngModelChange)="onPlanChange(t, $event)"
                         class="plan-select"
                       >
-                        <option value="starter">Starter (\$0)</option>
-                        <option value="growth">Growth (\$29)</option>
-                        <option value="pro">Pro (\$79)</option>
+                        @for (p of plans(); track p.code) {
+                          <option [value]="p.code">{{ p.name }} ({{ p.monthlyPrice | storeCurrency:(p.currency || 'INR') }})</option>
+                        }
+                        @if (plans().length === 0) {
+                          <option [value]="sub.planCode">{{ sub.planName }} ({{ sub.monthlyPrice | storeCurrency:(sub.currency || 'INR') }})</option>
+                        }
                       </select>
                       <select
                         [ngModel]="sub.status"
@@ -519,6 +637,101 @@ type ModalMode = 'none' | 'create-tenant' | 'invite-admin';
       gap: 1rem;
       margin-bottom: 1.25rem;
     }
+    .pricing-config-card {
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .pricing-config-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+    .pricing-config-header h3 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .pricing-sub {
+      margin: 0.2rem 0 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .currency-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .currency-lbl {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #334155;
+    }
+    .currency-select {
+      min-width: 190px;
+      padding: 0.35rem 0.55rem;
+      font-size: 0.8rem;
+    }
+    .pricing-alert {
+      margin-bottom: 0.875rem;
+    }
+    .pricing-table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .pricing-table {
+      width: 100%;
+      min-width: 680px;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.84rem;
+    }
+    .pricing-table th {
+      padding: 0.65rem 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-main);
+    }
+    .pricing-table td {
+      padding: 0.65rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .pricing-table tr:last-child td {
+      border-bottom: none;
+    }
+    .limits-cell {
+      font-size: 0.78rem;
+    }
+    .price-input-wrap {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.375rem;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .price-prefix {
+      padding: 0.35rem 0.55rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #475569;
+      background: #f8fafc;
+      border-right: 1px solid #cbd5e1;
+    }
+    .price-input {
+      width: 112px;
+      border: none;
+      padding: 0.35rem 0.55rem;
+      font-size: 0.84rem;
+      border-radius: 0;
+    }
     @media (max-width: 640px) {
       .modal-card {
         padding: 1.25rem;
@@ -628,6 +841,12 @@ export class PlatformAdminDashboardComponent implements OnInit {
   inviteTargetTenant: Tenant | null = null;
 
   readonly subOverview = signal<PlatformSubscriptionOverview | null>(null);
+  readonly plans = signal<SubscriptionPlan[]>([]);
+  readonly selectedPlanCurrency = signal<string>('INR');
+  readonly isSavingCurrency = signal<boolean>(false);
+  readonly savingPlanCode = signal<string | null>(null);
+  readonly pricingError = signal<string>('');
+  planDrafts: Record<string, { monthlyPrice: number; yearlyPrice: number }> = {};
   readonly modalMode = signal<ModalMode>('none');
   readonly successMessage = signal<string>('');
   readonly modalError = signal<string>('');
@@ -651,7 +870,90 @@ export class PlatformAdminDashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadTenants();
+    this.loadPlans();
     this.loadSubscriptions();
+  }
+
+  loadPlans(): void {
+    this.commerceService.listPlatformPlans().subscribe({
+      next: (list) => {
+        this.plans.set(list);
+        if (list.length > 0) {
+          this.selectedPlanCurrency.set(list[0].currency || 'INR');
+        }
+        const drafts: Record<string, { monthlyPrice: number; yearlyPrice: number }> = {};
+        for (const p of list) {
+          drafts[p.code] = {
+            monthlyPrice: Number(p.monthlyPrice),
+            yearlyPrice: Number(p.yearlyPrice),
+          };
+        }
+        this.planDrafts = drafts;
+      },
+    });
+  }
+
+  currencySymbol(code?: string | null): string {
+    return resolveCurrencySymbol(code || 'INR');
+  }
+
+  applyPlanCurrency(): void {
+    this.isSavingCurrency.set(true);
+    this.pricingError.set('');
+    this.commerceService.updatePlatformPlanCurrency(this.selectedPlanCurrency()).subscribe({
+      next: (updated) => {
+        this.isSavingCurrency.set(false);
+        this.plans.set(updated);
+        this.loadSubscriptions();
+        this.successMessage.set(
+          `Updated platform subscription currency to ${this.selectedPlanCurrency()}.`
+        );
+        setTimeout(() => this.successMessage.set(''), 5000);
+      },
+      error: (err) => {
+        this.isSavingCurrency.set(false);
+        this.pricingError.set(err?.error?.detail || 'Failed to update plan currency.');
+      },
+    });
+  }
+
+  savePlanPricing(plan: SubscriptionPlan): void {
+    const draft = this.planDrafts[plan.code];
+    if (!draft) return;
+    if (
+      draft.monthlyPrice == null ||
+      draft.yearlyPrice == null ||
+      Number(draft.monthlyPrice) < 0 ||
+      Number(draft.yearlyPrice) < 0 ||
+      !Number.isFinite(Number(draft.monthlyPrice)) ||
+      !Number.isFinite(Number(draft.yearlyPrice))
+    ) {
+      this.pricingError.set('Monthly and yearly prices must be non-negative numbers.');
+      return;
+    }
+
+    this.savingPlanCode.set(plan.code);
+    this.pricingError.set('');
+    this.commerceService
+      .updatePlatformPlan(plan.code, {
+        monthlyPrice: Number(draft.monthlyPrice),
+        yearlyPrice: Number(draft.yearlyPrice),
+      })
+      .subscribe({
+        next: (updated) => {
+          this.savingPlanCode.set(null);
+          this.loadPlans();
+          this.loadSubscriptions();
+          this.successMessage.set(
+            `Updated ${updated.name} pricing to ${this.currencySymbol(updated.currency)}${updated.monthlyPrice}/mo (${this.currencySymbol(updated.currency)}${updated.yearlyPrice}/yr).`
+          );
+          setTimeout(() => this.successMessage.set(''), 5000);
+        },
+        error: (err) => {
+          this.savingPlanCode.set(null);
+          this.pricingError.set(err?.error?.detail || `Failed to update ${plan.name} pricing.`);
+        },
+      });
   }
 
   loadTenants(): void {
